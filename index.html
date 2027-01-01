@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Elderwild — High Fantasy RPG</title>
+  <link rel="stylesheet" href="/static/styles.css?v=56" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&display=swap" />
+</head>
+<body>
+  <!-- Character Creator -->
+  <main id="creator-screen" class="creator-wrap hidden">
+    <div class="creator-card">
+      <div class="kicker">Elderwild Frontier</div>
+      <h1>Create Your Character</h1>
+      <div class="creator-controls">
+        <input id="char-name" type="text" placeholder="Character Name (e.g., Rowan)" />
+        <select id="char-race">
+          <option value="Human">Human</option>
+          <option value="Elf">Elf</option>
+          <option value="Dwarf">Dwarf</option>
+          <option value="Halfling">Halfling</option>
+        </select>
+        <input id="char-class" type="hidden" value="Vanguard" />
+        <button id="roll-stats-btn" type="button" class="btn secondary">Roll 4d6</button>
+      </div>
+      <div id="creator-stats-grid" class="creator-stats-grid"></div>
+      <div class="creator-kits-head"><span>Choose Starting Loadout</span><span class="creator-kits-sub">Classless — swap gear anytime in Loadout</span></div>
+      <div id="creator-kits-grid" class="creator-kits-grid"></div>
+      <div class="creator-actions">
+        <button id="start-game-btn" type="button" class="btn primary">Step Into the Wilds</button>
+      </div>
+    </div>
+  </main>
+
+  <!-- Main Full-Screen Game Stage -->
+  <div id="game-stage" class="stage mode-overworld hidden">
+    <canvas id="game-canvas"></canvas>
+
+    <!-- Top HUD -->
+    <header id="hud" class="hud">
+      <div class="hud-left">
+        <span id="hud-loc" class="hud-loc">Aldervale</span>
+        <span id="hud-hp" class="pill hp">HP 12/12</span>
+        <span id="hud-soak" class="pill soak hidden" style="display:none">Soak 0</span>
+        <span id="hud-coin" class="pill gold">0g</span>
+        <button id="btn-party" type="button" class="pill party party-btn" title="Open Companions & Party">🤝 Party 0/2</button>
+      </div>
+      <div class="hud-right">
+        <span class="pill keys" title="Move: Q(NW) E(NE) A(W) D(E) Z(SW) C(SE) · Tab: Story">QEA/ZDC</span>
+        <button id="btn-center" type="button" class="hud-btn">Center</button>
+        <button id="btn-enter" type="button" class="hud-btn accent hidden">Enter Area</button>
+        <button id="btn-loadout" type="button" class="hud-btn">Loadout (0/10)</button>
+        <button id="btn-leads" type="button" class="hud-btn">Quests</button>
+        <button id="btn-chapter" type="button" class="hud-btn">Ch. 1</button>
+        <button id="btn-drawer" type="button" class="hud-btn drawer-btn">Story &amp; Actions<span id="drawer-badge" class="badge hidden"></span></button>
+        <div class="menu-wrap">
+          <button id="btn-menu" type="button" class="hud-btn">Menu</button>
+          <div id="menu-pop" class="menu-pop hidden">
+            <button id="btn-alignment" type="button">⚖️ Alignment</button>
+            <button id="btn-voice" type="button">DM Voice: ON</button>
+            <button id="btn-repeat" type="button">Repeat Voice</button>
+            <a href="/dm.html" target="_blank" rel="noopener">DM Screen</a>
+            <button id="btn-revive" type="button">Fallen -&gt; Revive</button>
+            <hr />
+            <button id="btn-reset" type="button" class="danger">New Character / Reset</button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <div id="ticker" class="ticker"></div>
+    <div id="combat-banner" class="combat-banner"></div>
+
+    <!-- Combat Action Bar -->
+    <div id="combat-bar" class="combat-bar hidden">
+      <button id="btn-stance-atk" type="button" class="stance-btn active">Attack</button>
+      <button id="btn-stance-brace" type="button" class="stance-btn brace">Brace (+3 DEF)</button>
+      <button id="btn-stance-taunt" type="button" class="stance-btn taunt" title="Free Shout: Pull foes within 4 hexes onto you for 2 rounds (3-round cooldown)">🗣️ Taunt</button>
+      <button id="btn-stance-heal" type="button" class="stance-btn heal">Heal</button>
+      <button id="btn-end-turn" type="button" class="stance-btn">Skip / End Turn</button>
+      <button id="btn-combat-pace" type="button" class="stance-btn" title="Toggle 2x slower combat roll animations">🐢 Pace: 1x</button>
+    </div>
+
+    <!-- Leads Popover -->
+    <div id="leads-pop" class="leads-pop hidden">
+      <div class="pop-head">
+        <strong>Current Leads &amp; Rumors</strong>
+        <button id="btn-leads-close" type="button" class="icon-btn">&times;</button>
+      </div>
+      <div id="leads-list" class="leads-list"></div>
+    </div>
+
+    <!-- Slide-Over Story & Actions Drawer -->
+    <aside id="story-drawer" class="drawer" aria-label="Story and Actions">
+      <div class="drawer-head">
+        <strong>Story &amp; Actions</strong>
+        <button id="btn-tuck" type="button" class="hud-btn">Tuck &rarr;</button>
+      </div>
+      <div class="drawer-body">
+        <div id="debt-bar" class="notice-bar debt hidden"></div>
+        <div id="combat-notice" class="notice-bar hidden"></div>
+        <div id="latest-exchange" class="latest-exchange"></div>
+        <div id="coin-pickup" class="hidden"></div>
+        <div id="loot-offer" class="hidden"></div>
+        <div id="companion-offer" class="hidden"></div>
+        <div id="encounter-lock" class="hidden"></div>
+        <div id="transport-strip" class="hidden"></div>
+        <div id="shop-panel" class="hidden"></div>
+        <div id="npc-lead-bar" class="hidden"></div>
+
+        <section id="actions-box" class="actions-box">
+          <div class="section-label">ACTIONS</div>
+          <div id="quick-actions" class="quick-actions"></div>
+          <div id="roll-choices" class="roll-choices"></div>
+          <div class="input-divider">OR TYPE YOUR OWN MOVE</div>
+          <div class="prompt-row">
+            <textarea id="action-input" rows="2" placeholder="Or do something else entirely..."></textarea>
+            <button id="btn-send" type="button" class="btn primary send-btn" disabled>Send</button>
+          </div>
+        </section>
+
+        <details class="history-details">
+          <summary>Earlier Story Log</summary>
+          <div id="history-log" class="history-log"></div>
+        </details>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Loadout & Companions Modal -->
+  <div id="loadout-modal" class="modal-backdrop hidden">
+    <div class="modal-dialog">
+      <div class="modal-head">
+        <strong>Character Sheet &amp; Backpack</strong>
+        <button id="btn-close-loadout" type="button" class="hud-btn">Close</button>
+      </div>
+      <div id="modal-stats" class="modal-stats"></div>
+      <div id="modal-slots" class="modal-slots"></div>
+      <div id="slot-feedback" class="slot-feedback"></div>
+    </div>
+  </div>
+
+
+  <!-- Companions & Party Modal -->
+  <div id="party-modal" class="modal-backdrop hidden">
+    <div class="modal-dialog party-dialog">
+      <div class="modal-head">
+        <strong>🤝 Party &amp; Companions</strong>
+        <button id="btn-close-party" type="button" class="hud-btn">Close</button>
+      </div>
+      <div id="party-modal-body" class="modal-companions"></div>
+      <div id="party-feedback" class="slot-feedback"></div>
+    </div>
+  </div>
+
+  <!-- D20 Roll Overlay -->
+  <div id="dice-overlay" class="dice-overlay hidden" aria-hidden="true">
+    <div class="d20-stage">
+      <svg id="d20-svg" class="d20-svg" viewBox="0 0 100 100">
+        <polygon points="50,4 93,28 93,72 50,96 7,72 7,28" fill="#27272a" stroke="#eab308" stroke-width="3.2" />
+        <polygon points="50,4 93,28 50,50" fill="#323238" stroke="#ca8a04" stroke-width="1.2" />
+        <polygon points="50,4 7,28 50,50" fill="#2e2e34" stroke="#ca8a04" stroke-width="1.2" />
+        <polygon points="7,28 7,72 50,50" fill="#1f1f23" stroke="#ca8a04" stroke-width="1.2" />
+        <polygon points="93,28 93,72 50,50" fill="#232329" stroke="#ca8a04" stroke-width="1.2" />
+        <polygon points="7,72 50,96 50,50" fill="#18181b" stroke="#ca8a04" stroke-width="1.2" />
+        <polygon points="93,72 50,96 50,50" fill="#1c1c21" stroke="#ca8a04" stroke-width="1.2" />
+      </svg>
+      <div id="d20-num" class="d20-num">20</div>
+    </div>
+    <div id="d20-math" class="d20-math"></div>
+    <div id="d20-verdict" class="d20-verdict"></div>
+  </div>
+
+  <script type="module" src="/static/js/app.js?v=71"></script>
+
+  <div id="noticeboard-modal" class="nb-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="nb-title">
+    <div class="nb-sheet">
+      <div class="nb-header">
+        <div>
+          <div id="nb-kicker" class="nb-kicker">TOWN CHRONICLE</div>
+          <h2 id="nb-title" class="nb-title">Town Noticeboard</h2>
+        </div>
+        <div class="nb-actions">
+          <button type="button" id="nb-refresh-recap" class="btn">↻ Refresh Recap</button>
+          <button type="button" id="nb-close" class="btn primary">✕ Close</button>
+        </div>
+      </div>
+      <div id="nb-meta" class="nb-meta"></div>
+      <div id="nb-body" class="nb-body"></div>
+      <div id="nb-leads" class="nb-leads"></div>
+    </div>
+  </div>
+  <script type="module" src="/static/js/alden.js?v=48"></script>
+</body>
+</html>

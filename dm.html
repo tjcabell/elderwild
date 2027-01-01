@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Elderwild — Behind the DM Screen</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 920px; margin: 2rem auto; padding: 0 1rem; background: #111114; color: #f4f4f5; }
+    .top { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 1rem; }
+    .card { border: 1px solid #3f3f46; border-radius: 8px; padding: 1rem; margin-bottom: 1rem; background: #1c1c21; }
+    .row { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
+    input, textarea { width: 100%; box-sizing: border-box; padding: 0.55rem; border-radius: 6px; border: 1px solid #52525b; background: #111114; color: #fff; }
+    textarea { min-height: 120px; font-family: ui-monospace, SFMono-Regular, monospace; font-size: 0.85rem; }
+    button, a.btn { padding: 0.5rem 0.85rem; border-radius: 6px; border: none; background: #eab308; color: #111114; font-weight: 600; cursor: pointer; text-decoration: none; font-size: 0.9rem; }
+    button.secondary, a.btn.secondary { background: #3f3f46; color: #f4f4f5; }
+    button.danger { background: #7f1d1d; color: #fef2f2; }
+    .chip { display: inline-flex; gap: 0.4rem; align-items: center; background: #111114; border: 1px solid #52525b; border-radius: 999px; padding: 0.25rem 0.65rem; margin: 0.2rem; font-size: 0.85rem; }
+    .chip button { background: none; color: #f87171; padding: 0; }
+    .muted { color: #a1a1aa; font-size: 0.88rem; }
+  </style>
+</head>
+<body>
+  <div class="top">
+    <div>
+      <h1 style="margin:0;">Behind the DM Screen</h1>
+      <div class="muted">Elderwild campaign state (<code>elderwild_save_v1</code>)</div>
+    </div>
+    <div class="row">
+      <a class="btn secondary" href="/">&larr; Player Screen</a>
+      <button id="reload-btn" type="button" class="secondary">Reload</button>
+      <button id="save-btn" type="button">Save Changes</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2 style="margin-top:0;">Consequence &amp; Faction Ledger</h2>
+    <div id="ledger-chips" class="row" style="margin-bottom:0.6rem;"></div>
+    <div class="row">
+      <input id="ledger-input" type="text" placeholder="Add a locked-in debt, grudge, promise, or burned bridge..." style="flex:1;" />
+      <button id="ledger-add" type="button" class="secondary">Add Note</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2 style="margin-top:0;">Escalation Clock &amp; Crisis Overrides</h2>
+    <div class="row" style="margin-bottom:0.6rem;">
+      <span id="clock-readout" class="muted">Clock: 0/6</span>
+      <button id="clock-minus" type="button" class="secondary">-1 Clock</button>
+      <button id="clock-plus" type="button" class="secondary">+1 Clock</button>
+      <button id="clock-reset" type="button" class="secondary">Reset Clock</button>
+    </div>
+    <div class="row">
+      <input id="local-title" type="text" placeholder="Immediate / Local Crisis title" style="flex:1;" />
+      <input id="local-goal" type="text" placeholder="Immediate goal" style="flex:2;" />
+    </div>
+  </div>
+
+  <div class="card">
+    <h2 style="margin-top:0;">DM-Only Secrets &amp; Scratchpad</h2>
+    <textarea id="dm-secrets" placeholder="Spoilers, faction agendas, hidden Dragon/Orc movements, NPC motives..."></textarea>
+  </div>
+
+  <div class="card">
+    <h2 style="margin-top:0;">Raw Save JSON (<code>elderwild_save_v1</code>)</h2>
+    <textarea id="raw-json"></textarea>
+    <div class="row" style="margin-top:0.5rem;">
+      <button id="apply-json" type="button" class="secondary">Apply Raw JSON</button>
+      <button id="wipe-save" type="button" class="danger">Wipe Elderwild Save</button>
+    </div>
+  </div>
+
+  <script>
+    const KEY = "elderwild_save_v1";
+    const SECRETS_KEY = "elderwild_dm_secrets_v1";
+    const esc = (s) => String(s || "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+    let state = {};
+
+    function load() {
+      try { state = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch { state = {}; }
+      if (!Array.isArray(state.consequenceLedger)) state.consequenceLedger = [];
+      if (!state.crisisState) state.crisisState = { act: 1, clock: 0, clockMax: 6, local: { title: "", goal: "" } };
+      if (!state.crisisState.local) state.crisisState.local = { title: "", goal: "" };
+
+      renderLedger();
+      renderClock();
+      document.getElementById("local-title").value = state.crisisState.local.title || "";
+      document.getElementById("local-goal").value = state.crisisState.local.goal || "";
+      document.getElementById("dm-secrets").value = localStorage.getItem(SECRETS_KEY) || "";
+      document.getElementById("raw-json").value = JSON.stringify(state, null, 2);
+    }
+
+    function renderLedger() {
+      const el = document.getElementById("ledger-chips");
+      el.innerHTML = state.consequenceLedger.length
+        ? state.consequenceLedger.map((n, i) => `<span class="chip">${esc(n)}<button data-del="${i}">&times;</button></span>`).join("")
+        : '<span class="muted">No ledger notes yet.</span>';
+    }
+
+    document.getElementById("ledger-chips").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-del]");
+      if (!btn) return;
+      state.consequenceLedger.splice(Number(btn.dataset.del), 1);
+      renderLedger();
+      persist();
+    });
+
+    function renderClock() {
+      const c = state.crisisState.clock || 0;
+      const max = state.crisisState.clockMax || 6;
+      document.getElementById("clock-readout").textContent = `Clock: ${c}/${max} (Act ${state.crisisState.act || 1})`;
+    }
+
+    function persist() {
+      state.crisisState.local.title = document.getElementById("local-title").value.trim();
+      state.crisisState.local.goal = document.getElementById("local-goal").value.trim();
+      localStorage.setItem(KEY, JSON.stringify(state));
+      localStorage.setItem(SECRETS_KEY, document.getElementById("dm-secrets").value);
+      document.getElementById("raw-json").value = JSON.stringify(state, null, 2);
+    }
+
+    document.getElementById("ledger-add").onclick = () => {
+      const inp = document.getElementById("ledger-input");
+      const v = inp.value.trim();
+      if (!v) return;
+      state.consequenceLedger.push(v);
+      inp.value = "";
+      renderLedger();
+      persist();
+    };
+    document.getElementById("clock-minus").onclick = () => { state.crisisState.clock = Math.max(0, (state.crisisState.clock || 0) - 1); renderClock(); persist(); };
+    document.getElementById("clock-plus").onclick = () => { state.crisisState.clock = Math.min(state.crisisState.clockMax || 6, (state.crisisState.clock || 0) + 1); renderClock(); persist(); };
+    document.getElementById("clock-reset").onclick = () => { state.crisisState.clock = 0; renderClock(); persist(); };
+    document.getElementById("save-btn").onclick = persist;
+    document.getElementById("reload-btn").onclick = load;
+    document.getElementById("apply-json").onclick = () => {
+      try {
+        state = JSON.parse(document.getElementById("raw-json").value);
+        localStorage.setItem(KEY, JSON.stringify(state));
+        load();
+      } catch (e) { alert("Invalid JSON: " + e.message); }
+    };
+    document.getElementById("wipe-save").onclick = () => {
+      if (!confirm("Wipe elderwild_save_v1?")) return;
+      localStorage.removeItem(KEY);
+      load();
+    };
+
+    load();
+  </script>
+</body>
+</html>
