@@ -6099,7 +6099,12 @@ function drawDetailAndCombat(w, h) {
     ctx.restore();
   });
 
-  // Underworld Hover-Over Popup (POIs, Exit, and Stairs only — no plain floor/wall popups)
+  // Prepare Underworld Hover-Over Popup geometry first so Find Exit avoids it,
+  // then paint the tooltip on top of Find Exit rings/arrows at the end of the frame.
+  let detailHoverBox = null;
+  let detailHoverIsExit = false;
+  let detailHoverDraw = null;
+
   if (!isCombat && viewState.hoveredHex && typeof viewState.hoveredHex.x === "number") {
     const hx = viewState.hoveredHex.x, hy = viewState.hoveredHex.y;
     const hk = tKey(hx, hy);
@@ -6120,6 +6125,7 @@ function drawDetailAndCombat(w, h) {
         borderCol = meta.ring;
         sub = dH === 1 ? `${meta.label} · Click to ${meta.verb}` : meta.label;
       } else if (isEscHov) {
+        detailHoverIsExit = true;
         const meta = DETAIL_POI_META.exit;
         const _isCastleL2 = (viewState.isCastle || viewState.submapTemplate === "castle" || /\b(castle|keep|citadel|mistwall|redoubt|hold|watchtower)\b/i.test(String(viewState.submapTitle || ""))) && Number(viewState.submapLevel || 1) >= 2;
         title = _isCastleL2 ? "Stairs to Level 1" : "Exit to Overworld";
@@ -6143,28 +6149,13 @@ function drawDetailAndCombat(w, h) {
         const w1 = ctx.measureText(title).width;
         ctx.font = "500 10.5px system-ui, sans-serif";
         const w2 = ctx.measureText(sub).width;
+        ctx.restore();
         const boxW = Math.max(w1, w2) + 20;
         const boxH = 36;
         const bx = Math.max(10, Math.min(w - boxW - 10, hsx - boxW / 2));
         const by = Math.max(66, Math.min(h - boxH - 12, hsy - boxH / 2));
-
-        ctx.fillStyle = "rgba(10, 11, 16, 0.94)";
-        ctx.strokeStyle = borderCol;
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        ctx.roundRect(bx, by, boxW, boxH, 7);
-        ctx.fill();
-        ctx.stroke();
-
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.font = "700 12px system-ui, sans-serif";
-        ctx.fillStyle = "#fefce8";
-        ctx.fillText(title, bx + boxW / 2, by + 12);
-        ctx.font = "500 10.5px system-ui, sans-serif";
-        ctx.fillStyle = "#cbd5e1";
-        ctx.fillText(sub, bx + boxW / 2, by + 26);
-        ctx.restore();
+        detailHoverBox = { x: bx, y: by, w: boxW, h: boxH };
+        detailHoverDraw = { bx, by, boxW, boxH, title, sub, borderCol };
       }
     }
   }
@@ -6423,19 +6414,34 @@ function drawDetailAndCombat(w, h) {
 
         ctx.font = "700 11.5px system-ui, sans-serif";
         const tw = ctx.measureText(labelTxt).width + 18;
+        const th = 22;
         const bx = Math.max(10, Math.min(w - tw - 10, tsx - tw / 2));
-        const by = Math.max(66, tsy - 44);
-        ctx.fillStyle = "rgba(5, 46, 22, 0.92)";
-        ctx.strokeStyle = "#4ade80";
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        ctx.roundRect(bx, by, tw, 22, 6);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = "#dcfce7";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText(labelTxt, bx + tw / 2, by + 11);
+        let by = Math.max(66, tsy - 44);
+        const overlapsHover = (rx, ry, rw, rh) => {
+          if (!detailHoverBox) return false;
+          const pad = 4;
+          return rx < detailHoverBox.x + detailHoverBox.w + pad &&
+            rx + rw > detailHoverBox.x - pad &&
+            ry < detailHoverBox.y + detailHoverBox.h + pad &&
+            ry + rh > detailHoverBox.y - pad;
+        };
+        if (!detailHoverIsExit) {
+          if (overlapsHover(bx, by, tw, th)) {
+            const belowY = Math.min(h - th - 12, tsy + 28);
+            by = !overlapsHover(bx, belowY, tw, th) ? belowY : Math.max(66, detailHoverBox.y - th - 6);
+          }
+          ctx.fillStyle = "rgba(5, 46, 22, 0.92)";
+          ctx.strokeStyle = "#4ade80";
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.roundRect(bx, by, tw, th, 6);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = "#dcfce7";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(labelTxt, bx + tw / 2, by + 11);
+        }
         ctx.restore();
       } else {
         const cx = w / 2, cy = h / 2;
@@ -6486,6 +6492,29 @@ function drawDetailAndCombat(w, h) {
         ctx.restore();
       }
     }
+  }
+
+  // Paint Underworld Hover-Over Popup last so it always sits cleanly above Find Exit rings/arrows
+  if (detailHoverDraw) {
+    const { bx, by, boxW, boxH, title, sub, borderCol } = detailHoverDraw;
+    ctx.save();
+    ctx.fillStyle = "rgba(10, 11, 16, 0.95)";
+    ctx.strokeStyle = borderCol;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.roundRect(bx, by, boxW, boxH, 7);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = "700 12px system-ui, sans-serif";
+    ctx.fillStyle = "#fefce8";
+    ctx.fillText(title, bx + boxW / 2, by + 12);
+    ctx.font = "500 10.5px system-ui, sans-serif";
+    ctx.fillStyle = "#cbd5e1";
+    ctx.fillText(sub, bx + boxW / 2, by + 26);
+    ctx.restore();
   }
 
   if (typeof isSubmapGlobeActive === "function" && isSubmapGlobeActive()) {
@@ -6964,11 +6993,77 @@ canvas.addEventListener("click", async (e) => {
   const { x, y } = cell;
 
   if (viewState.mode === "explore") {
-    if (x === viewState.player.x && y === viewState.player.y) { setDrawerOpen(!drawerOpen); return; }
-    if (distDet(viewState.player, { x, y }) !== 1) return;
+    await handleExploreDetailCell(x, y);
+    return;
+  }
+
+  // Combat clicks
+  if (viewState.mode === "combat" && combat.active) {
+    if (!combat.surpriseChecked) {
+      combat.turnBusy = false;
+      await runSurpriseRoll(hooks);
+      return;
+    }
+    /* ALLY_ORDER_CLICK */
+    if (combat.allyOrder && combat.allyOrder.kind === "move") {
+      const ordAlly = (combat.allies || []).find((a) => a && a.hp > 0 && !a.escaped && a.id === combat.allyOrder.allyId);
+      if (!ordAlly) {
+        combat.allyOrder = null;
+      } else if (isBlocked(x, y) || isHexWallBlocked(x, y)) {
+        setTicker("Cannot order companion onto a blocked hex.");
+        return;
+      } else {
+        ordAlly.order = { type: "move", x, y, holdOnArrival: true };
+        combat.allyOrder = null;
+        setTicker(`📍 Ordered ${ordAlly.name} to move to formation (${x}, ${y}).`);
+        pushPopFX(x, y, "📍", "#38bdf8", "FORMATION");
+        syncUI();
+        return;
+      }
+    }
+    /* MAGIC_COMBAT_CLICK */
+    if (combat.concentration && combat.concentration.roundsLeft > 0) {
+      setTicker("✨ Concentrating — your turn is locked until the spell finishes.");
+      return;
+    }
+    if (combat.armedSpell) {
+      await castPlayerSpell(combat.armedSpell, x, y, hooks);
+      syncUI();
+      return;
+    }
+    const en = combat.enemies.find((u) => u.hp > 0 && !u.escaped && u.x === x && u.y === y);
+    if (en) { await attackEnemyAt(en, hooks); return; }
+    if (distDet(viewState.player, { x, y }) !== 1 || isBlocked(x, y) || isHexWallBlocked(x, y)) return;
+    if (combat.allies.some((a) => a.hp > 0 && !a.escaped && a.x === x && a.y === y)) return;
+
+    viewState.player = { x, y };
+    if (await applyHexHazardOnEnter(null, x, y, true, null, hooks)) return;
+    revealDetailAroundPlayer();
+    updateCameraTarget(false);
+    if (x === viewState.escapeHex.x && y === viewState.escapeHex.y) { await attemptCombatEscape(hooks); return; }
+    if (!combat.movedThisTurn) {
+      combat.movedThisTurn = true;
+      combat.pendingNote = "Moved";
+      setTicker("Moved — Attack, Dash, Brace, Heal, or End Turn.");
+      syncUI();
+    } else {
+      const wasSurp = combat.surprise; combat.surprise = false;
+      runNonPlayerTurns("Dashed", wasSurp, hooks);
+    }
+  }
+});
+
+// Shared explore-mode step & bump-to-interact handler (used by both mouse click and QEA/ZDC keys)
+let _detailStepBusy = false;
+async function handleExploreDetailCell(x, y) {
+  if (_detailStepBusy || viewState.mode !== "explore" || !viewState.player) return;
+  if (x === viewState.player.x && y === viewState.player.y) { setDrawerOpen(!drawerOpen); return; }
+  if (distDet(viewState.player, { x, y }) !== 1) return;
+  _detailStepBusy = true;
+  try {
     if (viewState.stairsHex && x === viewState.stairsHex.x && y === viewState.stairsHex.y) {
       persistSubmap(); openDetailMap(viewState.submapLevel + 1); checkTownGuardHostilityOnEntry();
-    syncUI(); return;
+      syncUI(); return;
     }
     const poi = viewState.pois.find((p) => p.x === x && p.y === y);
     if (poi) {
@@ -7002,17 +7097,6 @@ canvas.addEventListener("click", async (e) => {
           syncUI();
         });
         flashNotice(`🌀 Teleported from ${title} back to the overworld!`, 3200);
-        syncUI();
-        return;
-      }
-      if (poi.kind === "shortcut") {
-        const dx = typeof poi.destX === "number" ? poi.destX : (viewState.escapeHex.x + 1);
-        const dy = typeof poi.destY === "number" ? poi.destY : viewState.escapeHex.y;
-        viewState.player = { x: dx, y: dy };
-        revealDetailAroundPlayer();
-        persistSubmap();
-        updateCameraTarget(false);
-        flashNotice("🚪 Took the hidden shortcut back toward the entrance!", 2400);
         syncUI();
         return;
       }
@@ -7197,7 +7281,7 @@ canvas.addEventListener("click", async (e) => {
     if (isBlocked(x, y)) return;
     if (x === viewState.escapeHex.x && y === viewState.escapeHex.y) {
       if (viewState.submapLevel > 1) { persistSubmap(); openDetailMap(viewState.submapLevel - 1); checkTownGuardHostilityOnEntry();
-    syncUI(); }
+      syncUI(); }
       else {
         store.encounterLocked = false;
         const title = viewState.submapTitle;
@@ -7253,66 +7337,25 @@ canvas.addEventListener("click", async (e) => {
       setTicker(`⚔️ ${ce.name} lunges out of the gloom!`);
       startBattle(ce.enemies, [], { surprise: false, ambushed: true }, hooks);
     }
-    return;
+  } finally {
+    _detailStepBusy = false;
   }
+}
 
-  // Combat clicks
-  if (viewState.mode === "combat" && combat.active) {
-    if (!combat.surpriseChecked) {
-      combat.turnBusy = false;
-      await runSurpriseRoll(hooks);
-      return;
-    }
-    /* ALLY_ORDER_CLICK */
-    if (combat.allyOrder && combat.allyOrder.kind === "move") {
-      const ordAlly = (combat.allies || []).find((a) => a && a.hp > 0 && !a.escaped && a.id === combat.allyOrder.allyId);
-      if (!ordAlly) {
-        combat.allyOrder = null;
-      } else if (isBlocked(x, y) || isHexWallBlocked(x, y)) {
-        setTicker("Cannot order companion onto a blocked hex.");
-        return;
-      } else {
-        ordAlly.order = { type: "move", x, y, holdOnArrival: true };
-        combat.allyOrder = null;
-        setTicker(`📍 Ordered ${ordAlly.name} to move to formation (${x}, ${y}).`);
-        pushPopFX(x, y, "📍", "#38bdf8", "FORMATION");
-        syncUI();
-        return;
-      }
-    }
-    /* MAGIC_COMBAT_CLICK */
-    if (combat.concentration && combat.concentration.roundsLeft > 0) {
-      setTicker("✨ Concentrating — your turn is locked until the spell finishes.");
-      return;
-    }
-    if (combat.armedSpell) {
-      await castPlayerSpell(combat.armedSpell, x, y, hooks);
-      syncUI();
-      return;
-    }
-    const en = combat.enemies.find((u) => u.hp > 0 && !u.escaped && u.x === x && u.y === y);
-    if (en) { await attackEnemyAt(en, hooks); return; }
-    if (distDet(viewState.player, { x, y }) !== 1 || isBlocked(x, y) || isHexWallBlocked(x, y)) return;
-    if (combat.allies.some((a) => a.hp > 0 && !a.escaped && a.x === x && a.y === y)) return;
+function detailHexStepForKey(key, pos) {
+  if (!pos) return null;
+  const even = (pos.y & 1) === 0;
+  const map = even
+    ? { q: [-1, -1], e: [0, -1], a: [-1, 0], d: [1, 0], z: [-1, 1], c: [0, 1] }
+    : { q: [0, -1],  e: [1, -1], a: [-1, 0], d: [1, 0], z: [0, 1],  c: [1, 1] };
+  const d = map[key];
+  if (!d) return null;
+  const nx = pos.x + d[0], ny = pos.y + d[1];
+  if (nx < 0 || ny < 0 || nx >= viewState.cols || ny >= viewState.rows) return null;
+  return { x: nx, y: ny };
+}
 
-    viewState.player = { x, y };
-    if (await applyHexHazardOnEnter(null, x, y, true, null, hooks)) return;
-    revealDetailAroundPlayer();
-    updateCameraTarget(false);
-    if (x === viewState.escapeHex.x && y === viewState.escapeHex.y) { await attemptCombatEscape(hooks); return; }
-    if (!combat.movedThisTurn) {
-      combat.movedThisTurn = true;
-      combat.pendingNote = "Moved";
-      setTicker("Moved — Attack, Dash, Brace, Heal, or End Turn.");
-      syncUI();
-    } else {
-      const wasSurp = combat.surprise; combat.surprise = false;
-      runNonPlayerTurns("Dashed", wasSurp, hooks);
-    }
-  }
-});
-
-// QEA/ZDC keyboard movement (unified axial table)
+// QEA/ZDC keyboard movement (overworld axial + local odd-r submaps)
 const KEY_AXIAL = { q: [0, -1], e: [1, -1], a: [-1, 0], d: [1, 0], z: [-1, 1], c: [0, 1] };
 window.addEventListener("keydown", (ev) => {
   const tag = (ev.target?.tagName || "").toUpperCase();
@@ -7326,12 +7369,20 @@ window.addEventListener("keydown", (ev) => {
   if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
   if (ev.key === "Tab") { ev.preventDefault(); setDrawerOpen(!drawerOpen); return; }
 
-  const delta = KEY_AXIAL[ev.key.toLowerCase()];
+  const key = ev.key.toLowerCase();
+  const delta = KEY_AXIAL[key];
   if (!delta || !store.character) return;
+  const modalOpen = Boolean(
+    document.querySelector(".modal-backdrop:not(.hidden), #noticeboard-modal:not(.hidden), #creator-screen:not(.hidden), #ew-chapter-modal, #ew-recruit-modal")
+  );
+  if (modalOpen) return;
   ev.preventDefault();
   if (viewState.mode === "overworld") {
     const pos = store.atlasState.playerPos || { q: 0, r: 0 };
     stepOverworldTo({ q: pos.q + delta[0], r: pos.r + delta[1] });
+  } else if (viewState.mode === "explore" && viewState.player) {
+    const nextCell = detailHexStepForKey(key, viewState.player);
+    if (nextCell) void handleExploreDetailCell(nextCell.x, nextCell.y);
   }
 });
 
