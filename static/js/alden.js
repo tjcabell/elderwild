@@ -411,9 +411,13 @@ function renderAldenCard() {
 export function openAldenCard(cardData, { auto = true } = {}) {
   if (!cardData) return;
   ensureAldenDOM();
-  const blockingModalOpen = Boolean(
-    document.querySelector(".modal-backdrop:not(.hidden), #noticeboard-modal:not(.hidden), #creator-screen:not(.hidden), #ew-chapter-modal, #ew-recruit-modal")
-  );
+  const blockingModalOpen = Array.from(
+    document.querySelectorAll(".modal-backdrop, #alignment-modal, #noticeboard-modal, #creator-screen, #ew-chapter-modal, #ew-worldmap-modal, #ew-recruit-modal")
+  ).some((el) => {
+    if (!el || el.classList.contains("hidden") || el.style?.display === "none") return false;
+    if (el.matches("#ew-chapter-modal, #ew-worldmap-modal") && !el.classList.contains("open")) return false;
+    return typeof window === "undefined" || !window.getComputedStyle || window.getComputedStyle(el).display !== "none";
+  });
   if (auto && blockingModalOpen) {
     aldenState.currentCard = cardData;
     aldenState.unread = true;

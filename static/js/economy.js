@@ -593,7 +593,7 @@ export function turnInContract(contractId) {
   let rewardParts = [];
   if (lead.rewardCopper > 0) {
     setCopper(getCopper() + lead.rewardCopper);
-    rewardParts.push(`+${fmtCoinsShort(lead.rewardCopper)} (${fmtGP(lead.rewardCopper)})`);
+    rewardParts.push(`+${fmtGP(lead.rewardCopper)}`);
   }
   if (lead.rewardItem) {
     const emptyIdx = store.character.slots.backpack.findIndex((x) => !x);
@@ -865,8 +865,8 @@ function syncRecruitModal(open, cardsHtml = "", cur = 0, compCount = 0) {
       <div class="rc-modal-head">
         <div class="rc-modal-title-group">
           <h2 class="rc-modal-title">🛡️ Mercenaries for Hire</h2>
-          <span class="rc-modal-pill">Party ${compCount}/${MAX_COMPANIONS}</span>
-          <span class="rc-modal-pill purse">🪙 ${fmtCoinsShort(cur)} (${fmtGP(cur)})</span>
+          <span class="rc-modal-pill">Party ${compCount}/${getMaxCompanions()}</span>
+          <span class="rc-modal-pill purse">🪙 ${fmtGP(cur)}</span>
         </div>
         <button type="button" class="rc-modal-close" data-rc-close="1" title="Close Recruit Board (Esc)">✕</button>
       </div>
@@ -1015,6 +1015,17 @@ export function renderShopHTML() {
   const isTavern = venue === "tavern";
   const canHire = venue === "tavern" || venue === "guildhall" || venue === "castle_chancery";
 
+  // Reset tab to Buy whenever switching venues or when the active tab isn't supported by this venue
+  if (shopUI.lastVenue !== venue) {
+    shopUI.lastVenue = venue;
+    shopUI.tab = "buy";
+    shopUI.msg = "";
+    shopUI.err = false;
+  }
+  if ((shopUI.tab === "hire" && !canHire) || (shopUI.tab === "board" && !isTavern)) {
+    shopUI.tab = "buy";
+  }
+
   if (shopUI.tab !== "hire") syncRecruitModal(false);
   let listHtml = "";
   if (shopUI.tab === "buy") {
@@ -1079,7 +1090,7 @@ export function renderShopHTML() {
       listHtml = readyHere.map((cLead) => `
         <div class="contract-box ready">
           <div class="contract-title">✅ ${esc(cLead.text)}</div>
-          <div class="contract-detail">Reward: <strong>${fmtCoinsShort(cLead.rewardCopper)} (${fmtGP(cLead.rewardCopper)})</strong>${cLead.rewardItem ? ` + <strong>${esc(cLead.rewardItem)}</strong>` : ""}</div>
+          <div class="contract-detail">Reward: <strong>${fmtGP(cLead.rewardCopper)}</strong>${cLead.rewardItem ? ` + <strong>${esc(cLead.rewardItem)}</strong>` : ""}</div>
           <div class="contract-turnin">Turn in here: ${esc(cLead.turnInName)} (${cLead.turnInQ}, ${cLead.turnInR})</div>
           <button type="button" class="shop-btn sell" data-contract-turnin="${esc(cLead.id)}">Turn In &amp; Collect Reward</button>
         </div>`).join("");
@@ -1101,14 +1112,15 @@ export function renderShopHTML() {
           <div class="contract-title">📜 ${esc(tpl.title)}</div>
           <div class="contract-detail">${esc(tpl.blurb)}</div>
           <div class="contract-detail">Location: <strong>${esc(tpl.place)}</strong> (${tpl.dir} · ~${fmtMiles(tpl.dist)})</div>
-          <div class="contract-detail">Reward: <strong>${fmtCoinsShort(tpl.rewardCopper)} (${fmtGP(tpl.rewardCopper)})</strong>${tpl.rewardItem ? ` + <strong>${esc(tpl.rewardItem)}</strong>` : ""}</div>
+          <div class="contract-detail">Reward: <strong>${fmtGP(tpl.rewardCopper)}</strong>${tpl.rewardItem ? ` + <strong>${esc(tpl.rewardItem)}</strong>` : ""}</div>
           <div class="contract-turnin">Turn in at: ${esc(tpl.turnInName)} (${tpl.turnInQ}, ${tpl.turnInR})</div>
           <button type="button" class="shop-btn" data-contract-accept="1">Accept Quest</button>
         </div>`;
     }
   } else if (shopUI.tab === "hire" && canHire) {
     const comps = store.character.companions || [];
-    const full = comps.length >= MAX_COMPANIONS;
+    const maxComps = getMaxCompanions();
+    const full = comps.length >= maxComps;
     const cardsHtml = getTavernMercenaries().map((raw) => {
       const m = enrichMercCard(raw);
       const joined = comps.some((x) => x.name.toLowerCase() === m.name.toLowerCase());
@@ -1154,16 +1166,16 @@ export function renderShopHTML() {
     syncRecruitModal(true, cardsHtml, cur, comps.length);
     listHtml = `
       <div class="rc-drawer-stub">
-        <div class="shop-desc">🛡️ Recruit Board is open in full view (${comps.length}/${MAX_COMPANIONS} in party).</div>
+        <div class="shop-desc">🛡️ Recruit Board is open in full view (${comps.length}/${maxComps} in party).</div>
         <button type="button" class="shop-btn" data-shop-tab="hire">Reopen Recruit Board</button>
       </div>`;
   }
 
   return `
     <div class="panel-box">
-      <div class="panel-head">
+      <div class="panel-head shop-panel-head">
         <span>${cat.title}</span>
-        <span>${fmtGP(cur)} (${fmtCoinsShort(cur)}) <button type="button" class="icon-btn" data-shop-close="1">&times;</button></span>
+        <span>${fmtGP(cur)}</span>
       </div>
       <div class="shop-tabs">
         <button type="button" class="shop-tab ${shopUI.tab === "buy" ? "active" : ""}" data-shop-tab="buy">Buy</button>

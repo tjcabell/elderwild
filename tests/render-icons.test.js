@@ -26,6 +26,7 @@ test("classifyDetailPoi, classifyNpcFigurine, and classifyCombatRole categorize 
   assert.equal(classifyDetailPoi({ name: "Rusty Tavern", kind: "building" }), "tavern");
   assert.equal(classifyDetailPoi({ name: "Iron Smithy", kind: "building" }), "smithy");
   assert.equal(classifyDetailPoi({ name: "Locked Chest", kind: "chest" }), "chest");
+  assert.equal(classifyDetailPoi({ name: "Market Guard", kind: "npc" }), "npc");
 
   assert.equal(classifyNpcFigurine({ name: "Mother Verna", role: "healer" }), "healer");
   assert.equal(classifyNpcFigurine({ name: "Captain Vance", role: "guard" }), "guard");

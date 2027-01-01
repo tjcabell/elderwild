@@ -97,7 +97,7 @@ html, body {
   max-width: min(760px, 90vw); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none;
 }
 .ticker:empty { display: none; }
-.combat-banner { position: fixed; bottom: 4.5rem; left: 50%; transform: translateX(-50%); z-index: 920; }
+.combat-banner { position: fixed; bottom: var(--combat-banner-bottom, 5.5rem); left: 50%; transform: translateX(-50%); z-index: 935; }
 .combat-banner:empty { display: none; }
 .combat-bar {
   position: fixed; bottom: 0.85rem; left: 50%; transform: translateX(-50%); z-index: 920;
@@ -1163,6 +1163,7 @@ body.ew-strip-open #ticker {
 }
 #ew-chapter-modal .ew-ch-close:hover { color: #f2f2ee; }
 
+.shop-panel-head { padding-right: 5.2rem; }
 /* BEGIN_HUD_LOC_BELOW_BAR */
 #hud-loc.hud-loc {
   position: fixed !important;

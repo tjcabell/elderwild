@@ -133,7 +133,8 @@ function removeItemByName(targetName) {
 export function parseDMReply(rawReply, hooks = {}, opts = {}) {
   let text = String(rawReply || "");
   store.pendingLoot = null;
-  const lastPlayerMsg = (store.chat || []).slice().reverse().find((m) => m && m.role === "player")?.text || "";
+  const lastPlayerMsg = String(opts?.playerMsg || (store.chat || []).slice().reverse().find((m) => m && m.role === "player")?.text || "");
+  const isBattleResultTurn = Boolean(opts?.suppressLoot) || /^\[BATTLE_RESULT:/i.test(lastPlayerMsg);
   if (LOOT_ACTION_RE.test(lastPlayerMsg)) consumeLootChance("player_action");
   console.log("[lootCap]", getLootCapState());
   // Preserve unclaimed pendingCoinsCopper until collected or leaving the scene
@@ -175,13 +176,15 @@ store.quickActions = [];
   let tagCoins = 0;
   text = text.replace(/\[(?:COIN|GOLD):\s*([^\]]+)\]/gi, (_, expr) => {
     const delta = parseCoinExpr(expr);
-    if (delta > 0) tagCoins += delta;
-    else if (delta < 0) setCopper(getCopper() + delta);
+    if (delta > 0) {
+      if (!isBattleResultTurn) tagCoins += delta;
+    } else if (delta < 0) setCopper(getCopper() + delta);
     return "";
   });
 
   // 3. Loot ([LOOT: ...])
   text = text.replace(/\[LOOT:\s*([^\]]+)\]/gi, (_, body) => {
+    if (isBattleResultTurn) return "";
     const parts = body.split("|").map((x) => x.trim());
     const baseName = (parts[0] || "").replace(/\s*\[[^\]]+\]\s*$/, "").trim();
     let type = "general", stat = "", level = 0;
@@ -488,7 +491,6 @@ store.quickActions = [];
   }
 
   // Stage coins (tag or prose fallback)
-  const isBattleResultTurn = /^\[BATTLE_RESULT:/i.test(lastPlayerMsg);
   const foundCoins = isBattleResultTurn ? 0 : (tagCoins || detectProseCoins(clean));
   if (foundCoins > 0) {
     store.pendingCoinsCopper = (store.pendingCoinsCopper || 0) + foundCoins;

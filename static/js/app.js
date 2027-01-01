@@ -279,7 +279,7 @@ function syncHUD() {
   }
   const coinEl = $("hud-coin");
   coinEl.textContent = `🪙 ${fmtGP(c.copper)}`;
-  coinEl.title = `${fmtCoinsShort(c.copper)} (${fmtGP(c.copper)})`;
+  coinEl.title = fmtGP(c.copper);
 
   const partyBtn = $("btn-party") || $("hud-party");
   if (partyBtn) {
@@ -2336,6 +2336,11 @@ function handleGlobalEscape() {
     alignModal.style.display = "none";
     return;
   }
+  const townPop = document.getElementById("town-compass-popover");
+  if (townPop && townPop.style.display && townPop.style.display !== "none") {
+    townPop.style.display = "none";
+    return;
+  }
   const worldMapModal = document.getElementById("ew-worldmap-modal");
   if (worldMapModal && worldMapModal.classList.contains("open")) {
     window.closeElderwildWorldMap?.();
@@ -2389,6 +2394,23 @@ function handleGlobalEscape() {
   if (drawerOpen) setDrawerOpen(false);
 }
 
+function isAnyBlockingModalOpen() {
+  const candidates = document.querySelectorAll(
+    ".modal-backdrop, #alignment-modal, #noticeboard-modal, #creator-screen, #ew-chapter-modal, #ew-worldmap-modal, #ew-story-log-modal, #ew-rumors-modal, #ew-recruit-modal"
+  );
+  for (const el of candidates) {
+    if (!el) continue;
+    if (el.classList.contains("hidden")) continue;
+    if (el.style && el.style.display === "none") continue;
+    if (el.matches("#ew-chapter-modal, #ew-worldmap-modal, #ew-story-log-modal, #ew-rumors-modal") && !el.classList.contains("open")) continue;
+    if (typeof window !== "undefined" && typeof window.getComputedStyle === "function") {
+      if (window.getComputedStyle(el).display === "none") continue;
+    }
+    return true;
+  }
+  return false;
+}
+
 window.addEventListener("keydown", (ev) => {
   const tag = (ev.target?.tagName || document.activeElement?.tagName || "").toUpperCase();
   if (ev.key === "Escape") {
@@ -2435,12 +2457,7 @@ window.addEventListener("keydown", (ev) => {
     cancelOverworldAutoWalk("Auto-walk cancelled.");
     return;
   }
-  const alignModalEl = document.getElementById("alignment-modal");
-  const modalOpen = Boolean(
-    (alignModalEl && alignModalEl.style.display && alignModalEl.style.display !== "none") ||
-    document.querySelector(".modal-backdrop:not(.hidden), #noticeboard-modal:not(.hidden), #creator-screen:not(.hidden), #ew-chapter-modal.open, #ew-worldmap-modal.open, #ew-story-log-modal.open, #ew-rumors-modal.open, #ew-recruit-modal")
-  );
-  if (modalOpen) return;
+  if (isAnyBlockingModalOpen()) return;
   ev.preventDefault();
   if (viewState.mode === "overworld") {
     const pos = store.atlasState.playerPos || { q: 0, r: 0 };
@@ -2801,7 +2818,13 @@ document.addEventListener("click", async (ev) => {
   // Legacy transport mode switch removed
 
   // Shop actions
-  if (t.closest("[data-shop-close]")) { store.activeVenue = null; syncUI(); return; }
+  if (t.closest("[data-shop-close]")) {
+    store.activeVenue = null;
+    setTicker("");
+    setDrawerOpen(false);
+    syncUI();
+    return;
+  }
   const tabBtn = t.closest("[data-shop-tab]");
   if (tabBtn) { shopUI.tab = tabBtn.dataset.shopTab; shopUI.msg = ""; syncUI(); return; }
   const buyBtn = t.closest("[data-shop-buy]");
@@ -2831,6 +2854,8 @@ document.addEventListener("click", async (ev) => {
     } else {
       setCompassTarget({ id: `town_${q}_${r}`, kind: "town", text: `🧭 ${name}`, targetQ: q, targetR: r, tracked: true });
     }
+    const pop = document.getElementById("town-compass-popover");
+    if (pop) pop.style.display = "none";
     syncUI();
     return;
   }
@@ -2853,7 +2878,7 @@ document.addEventListener("click", async (ev) => {
     if (!pop) {
       pop = document.createElement("div");
       pop.id = "town-compass-popover";
-      pop.style.cssText = "position:fixed;top:56px;left:16px;z-index:950;max-width:440px;padding:0.65rem 0.8rem;border-radius:10px;background:#111827;border:1px solid rgba(125,211,252,0.45);box-shadow:0 10px 28px rgba(0,0,0,0.65);display:none;";
+      pop.style.cssText = "position:fixed;top:var(--hud-plaque-top, 66px);left:16px;z-index:960;max-width:440px;padding:0.65rem 0.8rem;border-radius:10px;background:#111827;border:1px solid rgba(125,211,252,0.45);box-shadow:0 10px 28px rgba(0,0,0,0.65);display:none;";
       document.body.appendChild(pop);
     }
     const other = document.getElementById("story-popover");
@@ -5262,7 +5287,7 @@ if (typeof window !== "undefined" && !window.__ewNpcContextMenuBound) {
     const dc = spec.dc + heat;
     const isKnave = String(store.character?.class || "").toLowerCase().includes("knave");
 
-    const partyFull = (store.character?.companions?.length || 0) >= MAX_COMPANIONS;
+    const partyFull = (store.character?.companions?.length || 0) >= getMaxCompanions();
     const blockedRecruit = Boolean(
       poi.noRecruit ||
       /mother\s+verna|lord|lady|king|magistrate|guard|watch|wizard/i.test(poi.name || "") ||
@@ -7362,18 +7387,30 @@ function syncOwIsoPerspective() {
   };
   const syncHudOffsets = () => {
     const hudEl = document.getElementById("hud");
-    if (!hudEl) return;
-    const rect = hudEl.getBoundingClientRect();
-    if (!rect || rect.height <= 0) return;
-    const bottom = Math.ceil(rect.bottom);
     const root = document.documentElement.style;
-    root.setProperty("--hud-drawer-top", `${bottom + 6}px`);
-    root.setProperty("--hud-plaque-top", `${bottom + 8}px`);
-    root.setProperty("--hud-ticker-top", `${bottom + 50}px`);
+    if (hudEl) {
+      const rect = hudEl.getBoundingClientRect();
+      if (rect && rect.height > 0) {
+        const bottom = Math.ceil(rect.bottom);
+        root.setProperty("--hud-drawer-top", `${bottom + 6}px`);
+        root.setProperty("--hud-plaque-top", `${bottom + 8}px`);
+        root.setProperty("--hud-ticker-top", `${bottom + 50}px`);
+      }
+    }
+    const cbar = document.getElementById("combat-bar");
+    if (cbar && !cbar.classList.contains("hidden")) {
+      const crect = cbar.getBoundingClientRect();
+      if (crect && crect.height > 0) {
+        const distFromBottom = Math.ceil(window.innerHeight - crect.top);
+        root.setProperty("--combat-banner-bottom", `${distFromBottom + 12}px`);
+      }
+    }
   };
   if (typeof ResizeObserver !== "undefined") {
     const hudEl = document.getElementById("hud");
     if (hudEl) new ResizeObserver(syncHudOffsets).observe(hudEl);
+    const cbar = document.getElementById("combat-bar");
+    if (cbar) new ResizeObserver(syncHudOffsets).observe(cbar);
   }
   window.addEventListener("resize", syncHudOffsets);
   setTimeout(syncHudOffsets, 0);

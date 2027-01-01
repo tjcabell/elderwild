@@ -501,6 +501,8 @@ export const DETAIL_POI_META = {
 export function classifyDetailPoi(poi) {
   const k = String(poi?.kind || "").toLowerCase();
   const n = String(poi?.name || "").toLowerCase();
+  if (k === "enemy") return "enemy";
+  if (k === "npc") return "npc";
   if (k === "shrine" || k === "altar" || /\b(altar|shrine|idol|statue|obelisk|wardstone|runestone|pedestal)\b/.test(n)) return "altar";
   if (k === "quest_sabotage" || k === "quest_chest" || k === "chest" || /\b(chest|crate|coffer|cache|strongbox|loot|stash|urn)\b/.test(n)) return "chest";
   if (/\b(elder\s*hall|elder's\s*hall|town\s*hall|council\s*hall|guildhall)\b/.test(n)) return "elder_hall";
@@ -508,10 +510,8 @@ export function classifyDetailPoi(poi) {
   if (/\b(smithy?|forge|blacksmith|armory|anvil)\b/.test(n)) return "smithy";
   if (/\b(stables?|ostler|livery)\b/.test(n)) return "stables";
   if (/\b(wandwright|wand\s*shop|arcane|emporium|mage|solar)\b/.test(n)) return "arcane";
-    if (/\b(herb|apothecar|alchem|healer|potion)\b/.test(n)) return "herbalist";
+  if (/\b(herb|apothecar|alchem|healer|potion)\b/.test(n)) return "herbalist";
   if (/\b(market|shop|stall|merchant|trader|general|stable)\b/.test(n)) return "market";
-  if (k === "enemy") return "enemy";
-  if (k === "npc") return "npc";
   if (k === "building") return "building";
   return "altar";
 }

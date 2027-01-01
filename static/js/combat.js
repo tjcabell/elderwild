@@ -1040,6 +1040,26 @@ export function finishBattle(reason, hooks = {}) {
       viewState.inDetailMap = false;
       updateCameraTarget(true);
     }
+    if (reason === "escaped") {
+      // Fleeing never grants victory coins or loot
+      store.pendingCoinsCopper = 0;
+      store.pendingLoot = null;
+      store.pendingLootQueue = [];
+      store.pendingVictoryLoot = null;
+      if (store.history) {
+        const escLine = `You break away from the skirmish and put distance between yourself and the danger.${allyNote}`;
+        store.history.push(`Player: [BATTLE_RESULT: Escaped!]`);
+        store.history.push(`DM: ${escLine}`);
+      }
+      store.quickActions = [];
+      store.rollChoices = [];
+      saveState();
+      hooks.syncUI?.();
+      hooks.openDrawer?.(false);
+      hooks.setTicker?.("Escaped the battle safely.");
+      return;
+    }
+
     hooks.syncUI?.();
     hooks.openDrawer?.(true);
 
@@ -1057,8 +1077,6 @@ export function finishBattle(reason, hooks = {}) {
       }
     } catch (e) { console.warn("ready-to-loot dispatch error:", e); }
       // Handled locally in a single post-battle card (no redundant DM round-trip)
-    } else if (reason === "escaped") {
-      hooks.sendTurn?.(`[BATTLE_RESULT: Escaped! You broke away from the skirmish.${allyNote}]`);
     }
   }, 550);
 }

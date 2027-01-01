@@ -102,3 +102,14 @@ test("parseDMReply enforces level-scaled party cap and alignment updates", () =>
   assert.ok(store.character.alignment.goodEvil > startGood);
   assert.equal(getCopper(), 150);
 });
+
+test("parseDMReply suppresses coins and loot on battle result / escape turns", () => {
+  freshDMState();
+  parseDMReply(
+    "You dash through the brambles and escape. [COIN: +1g 2s] [LOOT: Torch | type:general]",
+    {},
+    { playerMsg: "[BATTLE_RESULT: Escaped! You broke away from the skirmish.]" }
+  );
+  assert.equal(store.pendingCoinsCopper, 0);
+  assert.equal(store.pendingLoot, null);
+});
