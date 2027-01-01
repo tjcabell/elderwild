@@ -131,7 +131,7 @@ html, body {
 
 /* Slide-Over Drawer */
 .drawer {
-  position: fixed; top: 3.6rem; right: 0; bottom: 0; width: min(440px, 92vw); z-index: 940;
+  position: fixed; top: var(--hud-drawer-top, 3.6rem); right: 0; bottom: 0; width: min(440px, 92vw); z-index: 940;
   background: rgba(16, 17, 22, 0.97); border-left: 2px solid #eab308;
   box-shadow: -10px 0 36px rgba(0, 0, 0, 0.75); display: flex; flex-direction: column;
   transform: translateX(102%); transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
@@ -1166,7 +1166,7 @@ body.ew-strip-open #ticker {
 /* BEGIN_HUD_LOC_BELOW_BAR */
 #hud-loc.hud-loc {
   position: fixed !important;
-  top: 66px !important;
+  top: var(--hud-plaque-top, 66px) !important;
   left: 50% !important;
   transform: translateX(-50%) !important;
   pointer-events: none;
@@ -1174,7 +1174,7 @@ body.ew-strip-open #ticker {
   z-index: 40;
 }
 #ticker, .ticker, #hud-ticker, #flash-notice, .flash-notice, #notice {
-  top: 108px !important;
+  top: var(--hud-ticker-top, 108px) !important;
 }
 /* END_HUD_LOC_BELOW_BAR */
 

@@ -13892,9 +13892,28 @@ function syncOwIsoPerspective() {
   const refreshLabel = () => {
     const m = getOwViewMode();
     btn.textContent = LABELS[m] || "⛰️ 2.5D";
-    btn.style.display = (typeof viewState !== "undefined" && viewState.mode === "overworld") ? "block" : "none";
+    const stage = document.getElementById("game-stage");
+    const inGame = Boolean(stage && !stage.classList.contains("hidden"));
+    btn.style.display = (inGame && typeof viewState !== "undefined" && viewState.mode === "overworld") ? "block" : "none";
     syncOwIsoPerspective();
   };
+  const syncHudOffsets = () => {
+    const hudEl = document.getElementById("hud");
+    if (!hudEl) return;
+    const rect = hudEl.getBoundingClientRect();
+    if (!rect || rect.height <= 0) return;
+    const bottom = Math.ceil(rect.bottom);
+    const root = document.documentElement.style;
+    root.setProperty("--hud-drawer-top", `${bottom + 6}px`);
+    root.setProperty("--hud-plaque-top", `${bottom + 8}px`);
+    root.setProperty("--hud-ticker-top", `${bottom + 50}px`);
+  };
+  if (typeof ResizeObserver !== "undefined") {
+    const hudEl = document.getElementById("hud");
+    if (hudEl) new ResizeObserver(syncHudOffsets).observe(hudEl);
+  }
+  window.addEventListener("resize", syncHudOffsets);
+  setTimeout(syncHudOffsets, 0);
   btn.addEventListener("click", () => {
     const cur = getOwViewMode();
     const next = ORDER[(ORDER.indexOf(cur) + 1) % ORDER.length];

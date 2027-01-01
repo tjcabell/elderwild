@@ -3,8 +3,9 @@ import math
 import os
 import random
 import re
+import threading
 import urllib.request
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 BASE_DIR = Path(__file__).parent.resolve()
@@ -25,12 +26,20 @@ MIME_TYPES = {
     ".css": "text/css; charset=utf-8",
     ".js": "application/javascript; charset=utf-8",
     ".json": "application/json; charset=utf-8",
+    ".mp3": "audio/mpeg",
+    ".wav": "audio/wav",
+    ".ogg": "audio/ogg",
     ".png": "image/png",
     ".jpg": "image/jpeg",
     ".jpeg": "image/jpeg",
     ".webp": "image/webp",
     ".svg": "image/svg+xml",
     ".ico": "image/x-icon",
+    ".woff2": "font/woff2",
+}
+
+CACHEABLE_MEDIA_EXTS = {
+    ".mp3", ".wav", ".ogg", ".png", ".jpg", ".jpeg", ".webp", ".svg", ".ico", ".woff2"
 }
 
 SYSTEM_PROMPT = """You are the Dungeon Master for Elderwild, a dark, horror-leaning, engine-authoritative RPG.
@@ -62,13 +71,12 @@ MOVEMENT, ENCOUNTERS & TRANSPORT:
 - OVERWORLD VS. UNDERWORLD: The overworld is strictly for hex-by-hex wilderness travel and roadside encounters. Bumping into any landmark enters its Underworld (local map), where ALL activities for that landmark (taverns, shops, NPCs, shrines, dungeons, and bounties) take place. Exiting an Underworld returns the player to a hex just outside the landmark.
 - FAILED RECRUITMENT LOCK: If the payload indicates interlocutorRecruitFailed is true (or the current NPC already refused to join the party), they MUST firmly decline any further requests to join—even in free-form text. Do NOT allow another persuasion roll and NEVER emit [COMPANION_OFFER: ...] for them.
 
-- CHAPTER GATE RULE
 - CHAPTER GATE RULE: Treat `chapterGate` as engine-authoritative. Remind the player of the active concrete gate verb/target/turn-in NPC when asked, and NEVER claim a chapter gate is cleared or ready unless the engine state says so.
 ENEMY-TYPE LOOT & SIMPLICITY RULES:
   * Wild animals/beasts (wolves, bears, boars, spiders, hounds) NEVER drop coins, weapons, or armor—only natural harvests (pelts, hides, venom sacs, meat).
   * Humanoids ONLY SOMETIMES carry coins (~40% chance when searched—many searches yield no coins at all), occasional healing supplies, or rarely weapons/armor (~10% chance; attribute-bonus gear is very rare). Non-humanoids and beasts (wolves, bears, spiders, undead/crawlers) NEVER carry coins. Do NOT award random weapons/armor after every combat.
   * All bounty/faction trophies MUST simply be named `Medallion` (turned in at any Elder Hall for gold & XP).
-  * All keys MUST simply be named `Lockpicking` (universal—fits any lock and is consumed on use). When a player uses an Lockpicking on a lock, open it immediately with no roll.
+  * Locks are opened with the player's Lockpicking skill (DEX + Lockpicking rank, optionally boosted by Tallow Oil)—do NOT award or require consumable keys.
   * Treasure maps MUST be named `Treasure Map` (consumed from the player's backpack to reveal a hidden overworld site).
 - DISCOVERING NEW SITES: If the player discovers an unmapped cave, crypt, ruin, barrow, shrine, or dungeon during an overworld encounter and steps inside, ALWAYS append [ENTER_UNDERWORLD: Short Site Name | kind:cave|ruin|altar|tower|castle|camp|grove] so the engine places it on the overworld and opens its Underworld map.
 - When the player interacts inside an Underworld map ([DETAIL_INTERACT: ...]), describe the scene in 2-4 vivid sentences. You may place a new local POI with [DETAIL_POI: Short Name | kind:npc|building|chest|shrine | icon:👤].
@@ -79,12 +87,12 @@ STANDARDIZED ECONOMY & LOOT:
 - Whenever the player finds, loots, or is rewarded coins, ALWAYS append [COIN: +...] (e.g. [COIN: +4s], [COIN: +1g 5s], [COIN: +12c]).
 - Only items that modify an attribute (STR, DEX, CON, INT, WIS, CHA) get a rating (-5 to +5):
   [LOOT: Item Name | type:weapon|armor|ring|charm|general | slot:rightHand|leftHand|armor|leftRing|rightRing|charm1|charm2|pack | stat:STR|DEX|CON|INT|WIS|CHA | level:+1]
-- Omit stat: and level: for mundane/quest items (keys, letters, rations, torches, rope).
+- Omit stat: and level: for mundane/quest items (letters, rations, torches, rope, Tallow Oil).
 - When the player hands over or loses an item, append [REMOVE_ITEM: Item Name].
 
-COMPANIONS (MAX 2):
+COMPANIONS (LEVEL-SCALED CAP, UP TO 3):
 - Acknowledge active companions listed under `Companions:` in narration when relevant.
-- HARD PARTY CAP (2/2): If 2 companions are already listed under `Companions:`, NEVER allow recruiting another NPC, NEVER emit [CHOICE: Persuade ... to join], and NEVER emit [COMPANION_JOIN: ...]. Have the NPC politely decline because the party is already full.
+- HARD PARTY CAP: Respect `Party Cap: X/Y` in the PC line (1 at Level 1, 2 at Level 2, 3 at Level 3+). If `X >= Y` (party is full), NEVER allow recruiting another NPC, NEVER emit [CHOICE: Persuade ... to join], and NEVER emit [COMPANION_JOIN: ...]. Have the NPC politely decline because the party is already full.
 - NON-RECRUITABLE NPCs: Mother Verna (Aldervale's healer) is bound to Aldervale and can NEVER join the party. If the player asks her to join, have her politely refuse in character and NEVER emit [COMPANION_JOIN: Mother Verna...] or a recruitment [CHOICE].
 - RECRUITING NPCs (ALWAYS A CHA ROLL — NEVER FREE AUTO-ACCEPT):
   * If the player asks an NPC to join their party in chat WITHOUT a [Rolled d20...] or [RECRUIT_ATTEMPT: ...], DO NOT accept or reject yet—emit [CHOICE: Persuade <NPC> to join your party | stat:CHA | gear:NONE].
@@ -245,6 +253,7 @@ def call_gemini(payload: dict, timeout: int = 30) -> str:
 
 # --- Local Kokoro-82M TTS ---
 _KOKORO_INSTANCE = None
+_KOKORO_LOCK = threading.Lock()
 KOKORO_VOICE = "bm_george"   # Options: bm_george, bm_lewis, bf_emma, am_michael, af_heart
 KOKORO_LANG = "en-gb"        # Use "en-gb" for bm_/bf_ voices, "en-us" for am_/af_ voices
 KOKORO_SPEED = 1.0
@@ -270,7 +279,8 @@ def synthesize_kokoro_wav(text: str, voice: str = None, speed: float = None) -> 
         return b""
     v = voice or KOKORO_VOICE
     lang = "en-gb" if v.startswith(("bm_", "bf_")) else "en-us"
-    samples, sr = _get_kokoro().create(clean, voice=v, speed=speed or KOKORO_SPEED, lang=lang)
+    with _KOKORO_LOCK:
+        samples, sr = _get_kokoro().create(clean, voice=v, speed=speed or KOKORO_SPEED, lang=lang)
     buf = io.BytesIO()
     sf.write(buf, samples, sr, format="WAV")
     return buf.getvalue()
@@ -287,16 +297,18 @@ class Handler(BaseHTTPRequestHandler):
 
     def _serve_file(self, rel_path: str):
         target = (BASE_DIR / rel_path.lstrip("/")).resolve()
-        if not str(target).startswith(str(BASE_DIR)) or not target.is_file():
+        if not target.is_relative_to(BASE_DIR) or not target.is_file():
             self.send_response(404)
             self.end_headers()
             return
         data = target.read_bytes()
-        ctype = MIME_TYPES.get(target.suffix.lower(), "application/octet-stream")
+        ext = target.suffix.lower()
+        ctype = MIME_TYPES.get(ext, "application/octet-stream")
+        cache_hdr = "public, max-age=86400" if ext in CACHEABLE_MEDIA_EXTS else "no-store"
         self.send_response(200)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(data)))
-        self.send_header("Cache-Control", "no-store")
+        self.send_header("Cache-Control", cache_hdr)
         self.end_headers()
         self.wfile.write(data)
 
@@ -376,7 +388,7 @@ class Handler(BaseHTTPRequestHandler):
         if copper_raw is None:
             copper_raw = int(round((char_info.get("gold", 0) or 0) * 100))
         copper_amt = max(0, int(copper_raw))
-        coin_str = f"${copper_amt / 100:.2f} GP ({copper_amt // 100}g {(copper_amt % 100) // 10}s {copper_amt % 10}c)"
+        coin_str = f"{copper_amt / 100:.2f} GP ({copper_amt // 100}g {(copper_amt % 100) // 10}s {copper_amt % 10}c)"
 
         tr_mode = (char_info.get("transport") or {}).get("mode", "foot")
         comp_list = char_info.get("companions") or []
@@ -384,7 +396,13 @@ class Handler(BaseHTTPRequestHandler):
             f"{c.get('name', 'Ally')} ({c.get('role', 'melee')}, HP {c.get('hp', 10)}/{c.get('maxHp', 10)})"
             for c in comp_list if isinstance(c, dict) and c.get("name")
         ]
-        comp_note = f" Companions: {', '.join(comp_parts)}." if comp_parts else ""
+        try:
+            pc_level = max(1, int(char_info.get("level") or 1))
+        except (TypeError, ValueError):
+            pc_level = 1
+        max_companions = min(3, pc_level)
+        party_cap_note = f" Party Cap: {len(comp_parts)}/{max_companions}."
+        comp_note = f"{party_cap_note} Companions: {', '.join(comp_parts)}." if comp_parts else party_cap_note
 
         ward = char_info.get("ward") or {}
         ward_note = f" Ward: {ward.get('name')} (+{ward.get('soak', 0)} soak, {ward.get('hits', 0)} hits)." if ward.get("hits", 0) > 0 else ""
@@ -453,6 +471,11 @@ class Handler(BaseHTTPRequestHandler):
             self._send_json(500, {"error": str(e)})
 
 
+class ElderwildServer(ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+
+
 if __name__ == "__main__":
-    print(f"Elderwild running at http://{HOST}:{PORT}")
-    HTTPServer((HOST, PORT), Handler).serve_forever()
+    print(f"Elderwild running at http://{HOST}:{PORT}", flush=True)
+    ElderwildServer((HOST, PORT), Handler).serve_forever()

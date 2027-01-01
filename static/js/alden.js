@@ -411,6 +411,16 @@ function renderAldenCard() {
 export function openAldenCard(cardData, { auto = true } = {}) {
   if (!cardData) return;
   ensureAldenDOM();
+  const blockingModalOpen = Boolean(
+    document.querySelector(".modal-backdrop:not(.hidden), #noticeboard-modal:not(.hidden), #creator-screen:not(.hidden), #ew-chapter-modal, #ew-recruit-modal")
+  );
+  if (auto && blockingModalOpen) {
+    aldenState.currentCard = cardData;
+    aldenState.unread = true;
+    const dot = document.getElementById("alden-dot");
+    if (dot) dot.classList.remove("hidden");
+    return;
+  }
   aldenState.currentCard = cardData;
   aldenState.open = true;
   aldenState.unread = false;
