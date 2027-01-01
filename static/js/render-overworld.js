@@ -1152,7 +1152,7 @@ export function drawOverworld(ctx, w, h, overlays = {}) {
     drawMapMount(pb.q, pb.r, "⛵", "#38bdf8");
   }
 
-  overlays.drawResurrectionDebtTracker?.(w, h, camX, camY);
+  overlays.drawResurrectionDebtTracker?.(ctx, w, h, camX, camY);
 
   // Subtle planetary curvature atmospheric falloff in 2.5D mode
   if (isOwGlobeActive()) {
