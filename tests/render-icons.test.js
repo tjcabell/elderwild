@@ -1,0 +1,49 @@
+import "./setup-env.js";
+import test from "node:test";
+import assert from "node:assert/strict";
+
+import { store } from "../static/js/state.js";
+import {
+  classifyLandmarkCategory,
+  classifyDetailPoi,
+  isBossPoi,
+  isRoamingBeast,
+  classifyCombatRole,
+  classifyNpcFigurine
+} from "../static/js/render-icons.js";
+
+test("classifyLandmarkCategory maps landmark kinds and names accurately", () => {
+  assert.equal(classifyLandmarkCategory({ name: "Aldervale", kind: "town" }), "town");
+  assert.equal(classifyLandmarkCategory({ name: "Crow's Watch", kind: "" }), "tower");
+  assert.equal(classifyLandmarkCategory({ name: "Sunken Barrow", kind: "" }), "cave");
+  assert.equal(classifyLandmarkCategory({ name: "Mistwall Keep", kind: "" }), "castle");
+  assert.equal(classifyLandmarkCategory({ name: "Sun Shrine", kind: "" }), "altar");
+  assert.equal(classifyLandmarkCategory({ name: "Ancient Waystone", kind: "" }), "grove");
+  assert.equal(classifyLandmarkCategory({ name: "Broken Wall", kind: "" }), "ruin");
+});
+
+test("classifyDetailPoi, classifyNpcFigurine, and classifyCombatRole categorize units", () => {
+  assert.equal(classifyDetailPoi({ name: "Rusty Tavern", kind: "building" }), "tavern");
+  assert.equal(classifyDetailPoi({ name: "Iron Smithy", kind: "building" }), "smithy");
+  assert.equal(classifyDetailPoi({ name: "Locked Chest", kind: "chest" }), "chest");
+
+  assert.equal(classifyNpcFigurine({ name: "Mother Verna", role: "healer" }), "healer");
+  assert.equal(classifyNpcFigurine({ name: "Captain Vance", role: "guard" }), "guard");
+  assert.equal(classifyNpcFigurine({ name: "Lord Aldric", role: "lord" }), "lord");
+  assert.equal(classifyNpcFigurine({ name: "Archivist Oren", role: "wizard" }), "wizard");
+
+  assert.equal(classifyCombatRole({ name: "Dire Wolf", range: 1 }), "beast");
+  assert.equal(classifyCombatRole({ name: "Goblin Archer", range: 3 }), "ranged");
+  assert.equal(classifyCombatRole({ name: "Cultist Mage", range: 2 }), "caster");
+  assert.equal(classifyCombatRole({ name: "Orc Raider", range: 1 }), "melee");
+});
+
+test("isBossPoi and isRoamingBeast identify special threats", () => {
+  store.chapterGate = { bossName: "Barrow Lord" };
+  assert.equal(isBossPoi({ name: "Barrow Lord", kind: "enemy" }), true);
+  assert.equal(isBossPoi({ name: "Goblin Scout", kind: "enemy" }), false);
+  assert.equal(isBossPoi({ name: "Sunken Captain", kind: "enemy", isBoss: true }), false);
+
+  assert.equal(isRoamingBeast({ name: "Timber Wolf" }), true);
+  assert.equal(isRoamingBeast({ name: "Bandit Raider" }), false);
+});
