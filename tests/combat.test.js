@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import { store, createCharacter, wipeSave } from "../static/js/state.js";
-import { combat, weaponInfo, playerDefense, pushDiceFX, pushPopFX, handleAllyDowned, resolvePendingRevivalRoll, getDefaultPreparedSpellId, resolveDefaultSpellForEnemyClick, shouldCombatClickMoveInsteadOfCast, getAttackFxStyle } from "../static/js/combat.js";
+import { combat, weaponInfo, playerDefense, pushDiceFX, pushPopFX, handleAllyDowned, resolvePendingRevivalRoll, getDefaultPreparedSpellId, resolveDefaultSpellForEnemyClick, shouldCombatClickMoveInsteadOfCast, getAttackFxStyle, executeSwordTech, shouldCombatClickMoveInsteadOfSwordTech, executeBowTech, shouldCombatClickMoveInsteadOfBowTech, executeDaggerTech, shouldCombatClickMoveInsteadOfDaggerTech } from "../static/js/combat.js";
 import {
   viewState,
   WORLD_WIDTH,
@@ -37,6 +37,10 @@ function setupCombatHero(slots, stats = { STR: 16, DEX: 14, CON: 12, INT: 16, WI
   viewState.player = { x: 5, y: 5 };
   viewState.terrain = {};
   combat.bracing = false;
+  combat.ironGuardRounds = 0;
+  combat.smokeVeilRounds = 0;
+  combat.envenomRounds = 0;
+  combat.battleCryRounds = 0;
 }
 
 test("weaponInfo computes melee, two-handed, dual-wield, ranged, and wand stats", () => {
@@ -55,11 +59,29 @@ test("weaponInfo computes melee, two-handed, dual-wield, ranged, and wand stats"
   assert.equal(twoH.twoHanded, true);
   assert.equal(twoH.baseDmg, 10); // 4 + 3 + 2 (twoHanded) + 1 (high STR)
 
-  // Dual-wielding melee adds +2 atkBonus
-  setupCombatHero({ rightHand: "Iron Shortsword", leftHand: "Iron Shortsword" });
+  // Dual-wielding light swords (Longsword + Sabre) adds +2 ATK and +2 DMG
+  setupCombatHero({ rightHand: "Iron Longsword", leftHand: "Iron Sabre" });
   const dual = weaponInfo();
   assert.equal(dual.dualWield, true);
+  assert.equal(dual.lightSword, true);
+  assert.equal(dual.dualWieldDmgBonus, 2);
   assert.equal(dual.atkBonus, 5); // +3 STR + 2 dualWield
+  assert.equal(dual.baseDmg, 10); // 4 + 3 + 2 dualWieldDmg + 1 high STR
+
+  // Chainmail + Light Sword Skirmisher synergy adds +1 ATK and +1 DMG
+  setupCombatHero({ armor: "Chainmail", rightHand: "Iron Longsword", leftHand: "Iron Sabre [+1 DEX]" });
+  const dualChain = weaponInfo();
+  assert.equal(dualChain.skirmishSynergy, true);
+  assert.equal(dualChain.dualWieldDmgBonus, 3); // 2 + 1 offhand bonus
+  assert.equal(dualChain.atkBonus, 6); // +3 STR + 2 dualWield + 1 skirmishSynergy
+  assert.equal(dualChain.baseDmg, 12); // 4 + 3 + 3 dualWieldDmg + 1 skirmishSynergy + 1 high STR
+
+  // Heavy Sword (1H Broadsword) adds +1 heft DMG; Tank Plate synergy adds +1 Soak
+  setupCombatHero({ armor: "Plate Armor", rightHand: "Iron Broadsword", leftHand: "Oak Heater Shield" });
+  const broad = weaponInfo();
+  assert.equal(broad.heavySword, true);
+  assert.equal(broad.dualWield, false);
+  assert.equal(broad.baseDmg, 9); // 4 + 3 + 1 heavyHeft + 1 high STR
 
   // Bow on high ground gets +1 range and +2 atkBonus
   setupCombatHero({ rightHand: "Recurve Bow [+1 DEX]" });
@@ -329,4 +351,386 @@ test("weaponInfo applies Rain bow penalty and Fog range limits only outside cave
   viewState.submapTemplate = prevTpl;
   combat.arenaContext = prevCtx;
   store.atlasState.weather = prevWx || { kind: "clear", stepsLeft: 14 };
+});
+
+test("sword techniques: Heavy Tank vs Light DPS pools, Rush, Battle Cry, Whirlwind, Rend, Execute, Crush, Stun, Hamstring", async () => {
+  // Start as Light Sword DPS (Longsword + Sabre + Chainmail)
+  setupCombatHero({ armor: "Chainmail", rightHand: "Iron Longsword", leftHand: "Iron Sabre" });
+  store.character.lightSwordSkill = {
+    xp: 2000,
+    learned: ["rush", "whirlwind", "rend", "execute", "hamstring", "flurry"],
+    prepared: ["rush", "whirlwind", "rend", "execute"]
+  };
+  store.character.heavySwordSkill = {
+    xp: 2000,
+    learned: ["crush", "stun", "battle_cry", "whirlwind", "iron_guard", "sunder"],
+    prepared: ["crush", "stun", "battle_cry", "whirlwind"]
+  };
+  viewState.mode = "combat";
+  viewState.player = { x: 4, y: 4 };
+  viewState.terrain = {};
+  viewState.escapeHex = { x: 0, y: 0 };
+  combat.active = true;
+  combat.turnBusy = false;
+  combat.surpriseChecked = true;
+  combat.surprise = false;
+  combat.pendingRevival = null;
+  combat.concentration = null;
+  combat.swordCooldowns = {};
+  combat.battleCryRounds = 0;
+  combat.hexEffects = [];
+  combat.allies = [{ id: "ally1", name: "Pip", role: "melee", hp: 12, maxHp: 12, atk: 3, dmg: 3, range: 1, x: 3, y: 4, escaped: false }];
+  combat.enemies = [];
+
+  const origRand = Math.random;
+  const origSetTimeout = globalThis.setTimeout;
+  Math.random = () => 0.9; // deterministic high d20=19 hit
+  globalThis.setTimeout = (fn, ms) => (ms === 160 ? 0 : origSetTimeout(fn, 0)); // let FX resolve immediately; suppress 160ms runNonPlayerTurns timers
+
+  try {
+    // shouldCombatClickMoveInsteadOfSwordTech allows free adjacent step for enemy-targeted techs
+    assert.equal(shouldCombatClickMoveInsteadOfSwordTech("rend", { dist: 1, blocked: false, hasEnemy: false, hasAlly: false, isSelf: false }), true);
+    assert.equal(shouldCombatClickMoveInsteadOfSwordTech("rush", { dist: 1, blocked: false, hasEnemy: false, hasAlly: false, isSelf: false }), false);
+
+    // Light sword CANNOT execute Heavy-only techniques
+    assert.equal(await executeSwordTech("crush", 5, 4, {}), false);
+    assert.equal(await executeSwordTech("battle_cry", 4, 4, {}), false);
+
+    // 1. Rush (Light) moves up to 3 hexes as a free action (turnBusy stays false, CD=2)
+    const rushOk = await executeSwordTech("rush", 7, 4, {});
+    assert.equal(rushOk, true);
+    assert.deepEqual(viewState.player, { x: 7, y: 4 });
+    assert.equal(combat.turnBusy, false);
+    assert.equal(combat.swordCooldowns.rush, 2);
+
+    // 2. Whirlwind (Shared) hits all adjacent enemies
+    const e1 = { id: "e1", name: "Goblin A", role: "melee", hp: 30, maxHp: 30, atk: 1, dmg: 2, range: 1, x: 8, y: 4, escaped: false };
+    const e2 = { id: "e2", name: "Goblin B", role: "melee", hp: 30, maxHp: 30, atk: 1, dmg: 2, range: 1, x: 7, y: 3, escaped: false };
+    combat.enemies = [e1, e2];
+    const wwOk = await executeSwordTech("whirlwind", 7, 4, {});
+    assert.equal(wwOk, true);
+    assert.ok(e1.hp < 30 && e2.hp < 30, "Whirlwind must hit both adjacent foes");
+    assert.equal(combat.swordCooldowns.whirlwind, 3);
+
+    // 3. Rend (Light) applies 2-round bleed
+    combat.turnBusy = false;
+    e1.hp = 30;
+    const rendOk = await executeSwordTech("rend", 8, 4, {});
+    assert.equal(rendOk, true);
+    assert.equal(e1.bleedTurns, 2);
+    assert.ok(e1.bleedDmg >= 2);
+
+    // 4. Execute (Light) deals double damage below 50% HP
+    combat.turnBusy = false;
+    e1.hp = 10; e1.maxHp = 30;
+    const exOk = await executeSwordTech("execute", 8, 4, {});
+    assert.equal(exOk, true);
+    assert.equal(e1.hp, 0);
+
+    // 5. Hamstring (Light) roots for 2 rounds
+    combat.turnBusy = false;
+    e2.hp = 40; e2.x = 8; e2.y = 4;
+    const hamOk = await executeSwordTech("hamstring", 8, 4, {});
+    assert.equal(hamOk, true);
+    assert.equal(e2.rootedTurns, 2);
+
+    // 5b. Flurry (Light) lands 2 swift strikes
+    combat.turnBusy = false;
+    const wLight = weaponInfo().baseDmg;
+    e2.hp = 40; e2.x = 8; e2.y = 4;
+    const flOk = await executeSwordTech("flurry", 8, 4, {});
+    assert.equal(flOk, true);
+    assert.equal(e2.hp, 40 - 2 * Math.max(2, Math.round(wLight * 0.65)));
+
+    // Switch to Heavy Sword Tank (Broadsword + Plate Armor + Shield)
+    store.character.slots.armor = "Plate Armor";
+    store.character.slots.rightHand = "Iron Broadsword";
+    store.character.slots.leftHand = "Oak Heater Shield";
+    combat.turnBusy = false;
+    combat.swordCooldowns = {};
+
+    // Heavy sword CANNOT execute Light-only techniques
+    assert.equal(await executeSwordTech("rush", 5, 4, {}), false);
+    assert.equal(await executeSwordTech("rend", 8, 4, {}), false);
+
+    // 6. Battle Cry (Heavy) grants 2 rounds of +2 DMG as a free action (CD=4)
+    const cryOk = await executeSwordTech("battle_cry", 7, 4, {});
+    assert.equal(cryOk, true);
+    assert.equal(combat.battleCryRounds, 2);
+    assert.equal(combat.turnBusy, false);
+    assert.equal(combat.swordCooldowns.battle_cry, 4);
+
+    // 6b. Iron Guard (Heavy) restores Soak and grants +2 DEF for 2 rounds as a free action
+    const defBeforeGuard = playerDefense();
+    const guardOk = await executeSwordTech("iron_guard", 7, 4, {});
+    assert.equal(guardOk, true);
+    assert.equal(combat.ironGuardRounds, 2);
+    assert.equal(combat.turnBusy, false);
+    assert.equal(playerDefense(), defBeforeGuard + 2);
+
+    // 7. Crush (Heavy) deals baseDmg + 4 (+2 Battle Cry)
+    const wHeavy = weaponInfo().baseDmg;
+    e2.hp = 40; e2.maxHp = 40; e2.x = 8; e2.y = 4;
+    const crushOk = await executeSwordTech("crush", 8, 4, {});
+    assert.equal(crushOk, true);
+    assert.equal(e2.hp, 40 - (wHeavy + 4 + 2));
+
+    // 7b. Sunder (Heavy) deals baseDmg + 2 (+2 Battle Cry) and applies sunderedTurns = 2
+    combat.turnBusy = false;
+    e2.hp = 40; e2.x = 8; e2.y = 4;
+    const sundOk = await executeSwordTech("sunder", 8, 4, {});
+    assert.equal(sundOk, true);
+    assert.equal(e2.sunderedTurns, 2);
+    assert.equal(e2.hp, 40 - (wHeavy + 2 + 2));
+
+    // 8. Stun (Heavy) knocks back and stuns for 1 turn
+    combat.turnBusy = false;
+    e2.hp = 40; e2.x = 8; e2.y = 4;
+    const stunOk = await executeSwordTech("stun", 8, 4, {});
+    assert.equal(stunOk, true);
+    assert.equal(e2.stunned, 1);
+    assert.ok(distDet(viewState.player, e2) >= 2, "Stun should knock target back 1 hex");
+  } finally {
+    Math.random = origRand;
+    globalThis.setTimeout = origSetTimeout;
+    combat.active = false;
+    combat.turnBusy = false;
+    combat.armedSwordTech = null;
+    combat.swordCooldowns = {};
+    combat.battleCryRounds = 0;
+    combat.ironGuardRounds = 0;
+    combat.fxList = [];
+  }
+});
+
+test("bows and crossbows share identical weaponInfo stats, weather penalties, and Leather/Cloak synergy", () => {
+  const prevWx = store.atlasState.weather;
+  const prevMode = viewState.mode;
+  const prevCtx = combat.arenaContext;
+  viewState.mode = "combat";
+  combat.arenaContext = { sourceMode: "overworld", submapTemplate: "" };
+
+  setupCombatHero({ armor: "", rightHand: "Ash Shortbow [+1 DEX]" });
+  store.atlasState.weather = { kind: "clear", stepsLeft: 10 };
+  const clearBow = weaponInfo();
+
+  setupCombatHero({ armor: "", rightHand: "Iron Crossbow [+1 DEX]" });
+  const clearXbow = weaponInfo();
+  assert.equal(clearXbow.bow, true);
+  assert.equal(clearXbow.weaponStyle, "bow");
+  assert.equal(clearXbow.isBowOrSling, true);
+  assert.equal(clearXbow.atkBonus, clearBow.atkBonus);
+  assert.equal(clearXbow.baseDmg, clearBow.baseDmg);
+  assert.equal(clearXbow.range, clearBow.range);
+  assert.equal(clearXbow.rangerSynergy, false);
+
+  // Rain affects crossbows identically to bows (-1 ATK)
+  store.atlasState.weather = { kind: "rain", stepsLeft: 10 };
+  assert.equal(weaponInfo().atkBonus, clearBow.atkBonus - 1);
+
+  // Leather Armor / Ranger's Cloak synergy adds +1 ATK and +1 DMG
+  store.atlasState.weather = { kind: "clear", stepsLeft: 10 };
+  setupCombatHero({ armor: "Leather Armor", rightHand: "Iron Crossbow [+1 DEX]" });
+  const leatherXbow = weaponInfo();
+  assert.equal(leatherXbow.rangerSynergy, true);
+  assert.equal(leatherXbow.atkBonus, clearBow.atkBonus + 1);
+  assert.equal(leatherXbow.baseDmg, clearBow.baseDmg + 1);
+
+  setupCombatHero({ armor: "Ranger's Cloak", rightHand: "Ash Shortbow [+1 DEX]" });
+  const cloakBow = weaponInfo();
+  assert.equal(cloakBow.rangerSynergy, true);
+  assert.equal(cloakBow.atkBonus, clearBow.atkBonus + 1);
+  assert.equal(cloakBow.baseDmg, clearBow.baseDmg + 1);
+
+  store.atlasState.weather = prevWx || { kind: "clear", stepsLeft: 14 };
+  viewState.mode = prevMode;
+  combat.arenaContext = prevCtx;
+});
+
+test("bow techniques: Backstep, Aimed Shot, Pinning Shot, Piercing Shot, Poison Arrow, and Volley work with bows and crossbows", async () => {
+  setupCombatHero({ armor: "Leather Armor", rightHand: "Ash Shortbow" });
+  store.character.bowSkill = {
+    xp: 2000,
+    learned: ["aimed_shot", "backstep", "pinning_shot", "volley", "piercing_shot", "poison_arrow"],
+    prepared: ["aimed_shot", "backstep", "pinning_shot", "volley"]
+  };
+  viewState.mode = "combat";
+  viewState.escapeHex = { x: 0, y: 0 };
+  combat.active = true;
+  combat.surpriseChecked = true;
+  combat.turnBusy = false;
+  combat.armedBowTech = null;
+  combat.bowCooldowns = {};
+  combat.allies = [];
+  combat.hexEffects = [];
+  combat.battleCryRounds = 0;
+
+  const origRand = Math.random;
+  const origSetTimeout = globalThis.setTimeout;
+  Math.random = () => 0.9; // deterministic hit (roll 19)
+  globalThis.setTimeout = (fn, ms) => (ms === 160 ? 0 : origSetTimeout(fn, 0));
+
+  try {
+    // Adjacent open hex moves instead of firing single-target enemy tech
+    assert.equal(shouldCombatClickMoveInsteadOfBowTech("aimed_shot", { dist: 1, blocked: false, hasEnemy: false, hasAlly: false, isSelf: false }), true);
+    assert.equal(shouldCombatClickMoveInsteadOfBowTech("backstep", { dist: 1, blocked: false, hasEnemy: false, hasAlly: false, isSelf: false }), false);
+    assert.equal(shouldCombatClickMoveInsteadOfBowTech("volley", { dist: 1, blocked: false, hasEnemy: false, hasAlly: false, isSelf: false }), false);
+
+    const e1 = { id: "e1", name: "Bandit", hp: 50, maxHp: 50, atk: 2, dmg: 3, range: 1, role: "melee", x: 7, y: 5 };
+    const e2 = { id: "e2", name: "Archer", hp: 50, maxHp: 50, atk: 2, dmg: 3, range: 3, role: "archer", x: 8, y: 5 };
+    combat.enemies = [e1, e2];
+
+    const wBow = weaponInfo();
+
+    // 1. Backstep (free 2-hex retreat without ending turn)
+    const bsOk = await executeBowTech("backstep", 3, 5, {});
+    assert.equal(bsOk, true);
+    assert.equal(viewState.player.x, 3);
+    assert.equal(viewState.player.y, 5);
+    assert.equal(combat.turnBusy, false);
+    assert.equal(combat.bowCooldowns.backstep, 2);
+
+    // Move back closer so targets are within range 3
+    viewState.player = { x: 5, y: 5 };
+
+    // 2. Aimed Shot ignores cover and deals baseDmg + 2
+    viewState.terrain[tKey(7, 5)] = "cover";
+    const aimOk = await executeBowTech("aimed_shot", 7, 5, {});
+    assert.equal(aimOk, true);
+    assert.equal(e1.hp, 50 - (wBow.baseDmg + 2));
+
+    // Switch to Steel Crossbow — functions identically!
+    store.character.slots.rightHand = "Steel Crossbow";
+    combat.turnBusy = false;
+    combat.bowCooldowns = {};
+
+    // 3. Pinning Shot roots for 2 rounds
+    e1.hp = 50;
+    const pinOk = await executeBowTech("pinning_shot", 7, 5, {});
+    assert.equal(pinOk, true);
+    assert.equal(e1.rootedTurns, 2);
+    assert.equal(e1.hp, 50 - wBow.baseDmg);
+
+    // 4. Piercing Shot deals baseDmg + 4
+    combat.turnBusy = false;
+    e1.hp = 50;
+    const pierceOk = await executeBowTech("piercing_shot", 7, 5, {});
+    assert.equal(pierceOk, true);
+    assert.equal(e1.hp, 50 - (wBow.baseDmg + 4));
+
+    // 5. Poison Arrow applies poisonTurns = 2
+    combat.turnBusy = false;
+    e1.hp = 50;
+    const poisOk = await executeBowTech("poison_arrow", 7, 5, {});
+    assert.equal(poisOk, true);
+    assert.equal(e1.poisonTurns, 2);
+    assert.ok(e1.poisonDmg >= 2);
+    assert.equal(e1.hp, 50 - wBow.baseDmg);
+
+    // 6. Volley hits both adjacent enemies (e1 at 7,5 and e2 at 8,5)
+    combat.turnBusy = false;
+    e1.hp = 50; e2.hp = 50;
+    const volOk = await executeBowTech("volley", 7, 5, {});
+    assert.equal(volOk, true);
+    assert.equal(e1.hp, 50 - Math.max(2, wBow.baseDmg - 1));
+    assert.equal(e2.hp, 50 - Math.max(2, wBow.baseDmg - 1));
+  } finally {
+    Math.random = origRand;
+    globalThis.setTimeout = origSetTimeout;
+    combat.active = false;
+    combat.turnBusy = false;
+    combat.armedBowTech = null;
+    combat.bowCooldowns = {};
+    combat.fxList = [];
+  }
+});
+
+test("dagger techniques: dual-wield + Leather synergy, Shadowstep, Smoke Bomb, Envenom, Backstab, Throwing Knives, and Eviscerate", async () => {
+  setupCombatHero({ armor: "Leather Armor", rightHand: "Steel Dirk", leftHand: "Steel Dirk" });
+  store.character.daggerSkill = {
+    xp: 2000,
+    learned: ["shadowstep", "backstab", "throwing_knives", "smoke_bomb", "envenom", "eviscerate"],
+    prepared: ["shadowstep", "backstab", "throwing_knives", "smoke_bomb"]
+  };
+  viewState.mode = "combat";
+  viewState.escapeHex = { x: 0, y: 0 };
+  combat.active = true;
+  combat.surpriseChecked = true;
+  combat.turnBusy = false;
+  combat.armedDaggerTech = null;
+  combat.daggerCooldowns = {};
+  combat.allies = [];
+  combat.hexEffects = [];
+
+  const origRand = Math.random;
+  const origSetTimeout = globalThis.setTimeout;
+  Math.random = () => 0.9; // deterministic hit (roll 19)
+  globalThis.setTimeout = (fn, ms) => (ms === 160 ? 0 : origSetTimeout(fn, 0));
+
+  try {
+    const wDag = weaponInfo();
+    assert.equal(wDag.dagger, true);
+    assert.equal(wDag.dualWield, true);
+    assert.equal(wDag.rogueSynergy, true);
+    assert.equal(wDag.atkBonus, 5); // DEX 14 (+2) + 2 dualWield + 1 rogueSynergy
+    assert.equal(wDag.baseDmg, 9);  // 4 + 2 DEX + 2 dualWield + 1 rogueSynergy
+
+    assert.equal(shouldCombatClickMoveInsteadOfDaggerTech("backstab", { dist: 1, blocked: false, hasEnemy: false, hasAlly: false, isSelf: false }), true);
+    assert.equal(shouldCombatClickMoveInsteadOfDaggerTech("shadowstep", { dist: 1, blocked: false, hasEnemy: false, hasAlly: false, isSelf: false }), false);
+
+    const e1 = { id: "e1", name: "Bandit", hp: 60, maxHp: 60, atk: 2, dmg: 3, range: 1, role: "melee", x: 8, y: 5 };
+    combat.enemies = [e1];
+
+    // 1. Shadowstep (free 3-hex move)
+    const stepOk = await executeDaggerTech("shadowstep", 7, 5, {});
+    assert.equal(stepOk, true);
+    assert.equal(viewState.player.x, 7);
+    assert.equal(combat.turnBusy, false);
+
+    // 2. Smoke Bomb (free +3 DEF & empowers Backstab)
+    const defBefore = playerDefense();
+    const smokeOk = await executeDaggerTech("smoke_bomb", 7, 5, {});
+    assert.equal(smokeOk, true);
+    assert.equal(combat.smokeVeilRounds, 2);
+    assert.equal(playerDefense(), defBefore + 3);
+    assert.equal(combat.turnBusy, false);
+
+    // 3. Envenom (free +2 DMG & Poison 2r)
+    const envOk = await executeDaggerTech("envenom", 7, 5, {});
+    assert.equal(envOk, true);
+    assert.equal(combat.envenomRounds, 2);
+    assert.equal(combat.turnBusy, false);
+
+    // 4. Backstab (empowered by Smoke Veil -> 1.5x baseDmg + 2 Envenom, applies Poison)
+    const bsOk = await executeDaggerTech("backstab", 8, 5, {});
+    assert.equal(bsOk, true);
+    assert.equal(e1.hp, 60 - (Math.round(wDag.baseDmg * 1.5) + 2));
+    assert.equal(e1.poisonTurns, 2);
+
+    // 5. Eviscerate (2x baseDmg against Poisoned target + 2 Envenom)
+    combat.turnBusy = false;
+    e1.hp = 60;
+    const evisOk = await executeDaggerTech("eviscerate", 8, 5, {});
+    assert.equal(evisOk, true);
+    assert.equal(e1.hp, 60 - (wDag.baseDmg * 2 + 2));
+
+    // 6. Throwing Knives (Range 3)
+    combat.turnBusy = false;
+    viewState.player = { x: 5, y: 5 };
+    e1.hp = 60;
+    const throwOk = await executeDaggerTech("throwing_knives", 8, 5, {});
+    assert.equal(throwOk, true);
+    assert.equal(e1.hp, 60 - (wDag.baseDmg + 2));
+  } finally {
+    Math.random = origRand;
+    globalThis.setTimeout = origSetTimeout;
+    combat.active = false;
+    combat.turnBusy = false;
+    combat.armedDaggerTech = null;
+    combat.daggerCooldowns = {};
+    combat.smokeVeilRounds = 0;
+    combat.envenomRounds = 0;
+    combat.ironGuardRounds = 0;
+    combat.fxList = [];
+  }
 });

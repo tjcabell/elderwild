@@ -118,14 +118,19 @@ test("getSnowballAnimState transitions cleanly from flight to impact and clamps 
   assert.equal(after.impactT, 1);
 });
 
-test("all 15 combat FX styles render cleanly in flight, impact, miss, and self-cast", () => {
-  assert.equal(SUPPORTED_COMBAT_FX_STYLES.length, 15);
+test("all 38 combat FX styles render cleanly in flight, impact, miss, and self-cast", () => {
+  assert.equal(SUPPORTED_COMBAT_FX_STYLES.length, 38);
 
   const expected = [
     "fireball", "snowball", "lightning", "poison", "fear",
     "heal", "ward", "cleanse",
     "hex_lava", "hex_ice", "hex_gas", "hex_wall",
-    "arrow", "melee", "beast_claw"
+    "arrow", "melee", "beast_claw",
+    "sword_rush", "sword_whirlwind", "sword_rend", "sword_execute",
+    "sword_crush", "sword_stun", "sword_hamstring", "sword_battle_cry",
+    "sword_iron_guard", "sword_sunder", "sword_flurry",
+    "bow_aimed", "bow_backstep", "bow_pin", "bow_volley", "bow_pierce", "bow_poison",
+    "dagger_shadowstep", "dagger_backstab", "dagger_throw", "dagger_smoke", "dagger_envenom", "dagger_eviscerate"
   ];
   for (const s of expected) {
     assert.ok(SUPPORTED_COMBAT_FX_STYLES.includes(s), `Missing FX style: ${s}`);

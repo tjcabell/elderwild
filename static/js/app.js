@@ -85,15 +85,16 @@ function clearStoryAndActionsPanel(reason = "") {
   }
 }
 
-import { store, ABILITIES, MAX_COMPANIONS, getMaxCompanions, esc, getMod, fmtMod, roll4d6, getCopper, setCopper, fmtGP, fmtCoinsShort, formatItemBadge, getEffectiveStat, getDefenseBreakdown, saveState, loadState, createCharacter, wipeSave, getTrackedLead, setTrackedLead, setCompassTarget, getCurrentStoryChapter, advanceStoryChapter, isRecruitFailed, markRecruitFailed, getInterlocutorName, selectDrawerHistory, getSettings, saveSettings, resolveMovementKey, awardXP, getXpProgress, spendStatPoint, chooseMilestonePerk, MILESTONE_PERKS, ensureProgressionFields, parseStackItem, formatStackItem, consumeBackpackOne, ensureSoakPool, restorePlayerSoak, getMaxSoak, ensureAlignment, getAlignmentInfo, adjustAlignment, addItemToBackpack, mergeBackpackSlots, recordWorldDelta, applyPlayerDamageWithSoak, ensureChapterGate, bypassChapterGate, getStoryStallMeta, resetChapterStall, CHAPTER_NOTICEBOARD_POSTS, getNoticeboardPostForChapter, evaluateChapterGateProgress, recordChapterChecklistProgress, isChapterChecklistComplete, ensureCompanionFields, getLoyaltyMeta, getCompanionLeaveChance, getCompanionXpThreshold, adjustCompanionLoyalty, tryCompanionSearchGearUpgrade, getLockpickInfo, grantLockpickPractice, ensureLockpickSkill, WAND_XP_PER_SPELL, SPELL_DEFS, SPELL_BY_ID, hasWandEquipped, getWandSkillInfo, learnWandSpell, setPreparedSpell, STARTER_KITS } from "./state.js";
+import { store, ABILITIES, MAX_COMPANIONS, getMaxCompanions, esc, getMod, fmtMod, roll4d6, getCopper, setCopper, fmtGP, fmtCoinsShort, formatItemBadge, getEffectiveStat, getDefenseBreakdown, saveState, loadState, createCharacter, wipeSave, getTrackedLead, setTrackedLead, setCompassTarget, getCurrentStoryChapter, advanceStoryChapter, isRecruitFailed, markRecruitFailed, getInterlocutorName, selectDrawerHistory, getSettings, saveSettings, resolveMovementKey, awardXP, getXpProgress, spendStatPoint, chooseMilestonePerk, MILESTONE_PERKS, ensureProgressionFields, parseStackItem, formatStackItem, consumeBackpackOne, ensureSoakPool, restorePlayerSoak, getMaxSoak, ensureAlignment, getAlignmentInfo, adjustAlignment, addItemToBackpack, mergeBackpackSlots, recordWorldDelta, applyPlayerDamageWithSoak, ensureChapterGate, bypassChapterGate, getStoryStallMeta, resetChapterStall, CHAPTER_NOTICEBOARD_POSTS, getNoticeboardPostForChapter, evaluateChapterGateProgress, recordChapterChecklistProgress, isChapterChecklistComplete, ensureCompanionFields, getLoyaltyMeta, getCompanionLeaveChance, getCompanionXpThreshold, adjustCompanionLoyalty, tryCompanionSearchGearUpgrade, getLockpickInfo, grantLockpickPractice, ensureLockpickSkill, WAND_XP_PER_SPELL, SPELL_DEFS, SPELL_BY_ID, hasWandEquipped, getWandSkillInfo, learnWandSpell, setPreparedSpell, SWORD_XP_PER_TECH, SWORD_TECH_DEFS, SWORD_TECH_BY_ID, getEquippedWeaponType, hasHeavySwordEquipped, hasLightSwordEquipped, hasMeleeWeaponEquipped, getSwordTechPool, equipHandItemSafely, getSwordSkillInfo, learnSwordTech, setPreparedSwordTech, BOW_XP_PER_TECH, BOW_TECH_DEFS, BOW_TECH_BY_ID, hasBowEquipped, getBowSkillInfo, learnBowTech, setPreparedBowTech, DAGGER_XP_PER_TECH, DAGGER_TECH_DEFS, DAGGER_TECH_BY_ID, hasDaggerEquipped, getDaggerSkillInfo, learnDaggerTech, setPreparedDaggerTech, STARTER_KITS } from "./state.js";
 import { viewState, OVERWORLD_R, DETAIL_R, DETAIL_TERRAIN, axialDist, owHexToPx, pxToOwHex, wrapQ, shortestDeltaQ, clampR, MAX_R, isArcticBorder, detHexToPx, distDet, tKey, getTerrain, isBlocked, biomeAt, classifyWaterKind, isMountainTerrain, nearOrOnWater, getOverworldHexInfo, canEnterHex, revealOverworldAround, ensureStarterVillage, pickStarterOverworldHex, triggerStepTrudge, flashNotice, updateCameraTarget, getBiomeFill, openDetailMap, revealDetailAroundPlayer, persistSubmap, exitToOverworld, compassBearing, spawnHiddenLandmarkAt, matchKnownLandmarkInText, extractDirFromText, fmtMiles, ensureOverworldRoamingEnemies, tickOverworldRoamingEnemies, getRoamingEnemyAt, calmOverworldChasers, getOverworldRoadEdges, ensureOverworldMountsAndBoats, makeTownGuardsHostile, stepHostileTownGuards, spawnTownGuardReinforcement, findOverworldPath, stepUnderworldEnemies, openEncounterRoom, stepTownNpcs, isRoadHex, isNearRoadHex, getWayStations, hasWayStationAt, establishWayStation, removeRoadAtHex } from "./world.js";
 import {
   combat, weaponInfo, playerDefense, findHealItem, runSurpriseRoll,
   attemptCombatEscape, attackEnemyAt, runNonPlayerTurns, pushPopFX
-, startBattle, toggleCombatPace, castPlayerSpell, isHexWallBlocked, applyHexHazardOnEnter, triggerPlayerTaunt, resolvePendingRevivalRoll, getDefaultPreparedSpellId, resolveDefaultSpellForEnemyClick, shouldCombatClickMoveInsteadOfCast } from "./combat.js";
+, startBattle, toggleCombatPace, castPlayerSpell, isHexWallBlocked, applyHexHazardOnEnter, triggerPlayerTaunt, resolvePendingRevivalRoll, getDefaultPreparedSpellId, resolveDefaultSpellForEnemyClick, shouldCombatClickMoveInsteadOfCast, executeSwordTech, shouldCombatClickMoveInsteadOfSwordTech, executeBowTech, shouldCombatClickMoveInsteadOfBowTech, executeDaggerTech, shouldCombatClickMoveInsteadOfDaggerTech } from "./combat.js";
 import { shopUI, buyShopItem, sellPackItem, hireMercenary, collectPendingCoins, renderShopHTML, getHealAmount, acceptTavernContract, turnInContract, getCompanionUpkeep, tickCompanionOverworld, setElderHallTab, acceptElderCharter, claimElderCharter, buyCartographerChart, checkElderCharterProgress, turnInMedallions, useTreasureMap, rollVictoryLoot, detectVenue, syncCaravanStock, turnInChapterGate, completeDeliveryQuest, enrichMercCard, renderMercPortraitSVG, sellAllVendorItems, craftCampRecipe, useCampSupplySlot } from "./economy.js";
 import { sendTurn } from "./dm.js";
 import { extractDebtItemName, _removeDebtItem, getDebtLead, createResurrectionDebtContract, ensureResurrectionDebtContract, drawResurrectionDebtTracker } from "./resurrection-debt.js";
+import { hideRadarCompass } from "./radar-compass.js";
 import { campFadeTransition, buildCampgroundScene, buildHomeBaseScene, pickCampAmbushEnemies, drawCampgroundOverlay } from "./campground.js";
 import {
   homeBaseUI, getHomeBase, getHomeBaseTierDef, syncHomeBaseNode, isPlayerAtHomeBase,
@@ -106,7 +107,13 @@ import {
 import { openNoticeboardModal, closeNoticeboardModal, openAlignmentModal } from "./ui-modals.js";
 import { initXpAndHudSystems } from "./ui-xp-hud.js";
 import { traceHex, getOwViewMode, owTiltY, owUncurvePt, submapUncurvePt, traceOwHex25D, tickOverworldWeatherVisual, recordSnowTrackStep, drawOverworld } from "./render-overworld.js";
-import { getWeatherEffects } from "./weather.js";
+import { getWeatherEffects, advanceOverworldTime, advanceTimeToDawn } from "./weather.js";
+import {
+  ensureOverworldLivingActors, tickOverworldLivingActors, getLivingActorAt,
+  getCaravanItemsForActor, buyCaravanOffer, claimActorRumor, resolveHealerAction,
+  resolveBardAction, countTrapperPelts, resolveTrapperAction, resolveSellswordAction,
+  resolvePatrolAction, resolveWagonAction
+} from "./overworld-life.js";
 import { isCastleFullyLitView, drawDetailAndCombat } from "./render-detail.js";
 import { LANDMARK_META, classifyLandmarkCategory, drawLandmarkIcon, DETAIL_POI_META, classifyDetailPoi, isBossPoi, drawBossPoiIcon, drawDetailPoiIcon, isRoamingBeast, drawRoamingEnemyIcon, drawPlayerToken, classifyCombatRole, drawCombatUnitToken, classifyNpcFigurine, drawFigurineToken } from "./render-icons.js";
 import { animateOverlayD20, playCoinClink, playHealChime, playDiceSfx, speakDM, toggleVoice, repeatDMVoice, isVoiceMuted, playStepSfx, syncLocationMusic, toggleMusic, isMusicMuted, getMusicVolume, setMusicVolume, getSfxVolume, setSfxVolume, isSfxMuted, toggleSfx } from "./audio.js";
@@ -116,6 +123,7 @@ const canvas = $("game-canvas");
 const ctx = canvas.getContext("2d");
 
 let drawerOpen = false;
+let drawerOpenedManually = false;
 let noticeTimer = null;
 let creatorStats = {};
 
@@ -163,11 +171,14 @@ function showNotice(msg, kind = "dmg") {
   noticeTimer = setTimeout(() => el.classList.add("hidden"), 6500);
 }
 
-function setDrawerOpen(open) {
+function setDrawerOpen(open, { manual = false } = {}) {
   drawerOpen = Boolean(open);
   if (!drawerOpen) {
+    drawerOpenedManually = false;
     if (Array.isArray(store.history)) store._drawerHistoryStart = store.history.length;
     store.fallenNotice = "";
+  } else if (manual) {
+    drawerOpenedManually = true;
   }
   $("story-drawer").classList.toggle("open", drawerOpen);
   if (drawerOpen) $("drawer-badge").classList.add("hidden");
@@ -686,6 +697,12 @@ function syncHUD() {
       spellBar.id = "combat-spell-hotbar";
       combatBar.insertBefore(spellBar, combatBar.firstChild);
     }
+    const activeBuffPills = [
+      (combat.battleCryRounds || 0) > 0 ? `<span class="ew-battle-cry-pill" title="You and all companions deal +2 Attack Damage">🔥 +2 DMG (${combat.battleCryRounds}r)</span>` : "",
+      (combat.ironGuardRounds || 0) > 0 ? `<span class="ew-iron-guard-pill" title="Iron Guard: +2 DEF">🛡️ +2 DEF (${combat.ironGuardRounds}r)</span>` : "",
+      (combat.smokeVeilRounds || 0) > 0 ? `<span class="ew-smoke-pill" title="Smoke Veil: +3 DEF & Backstab empowered">🌫️ +3 DEF (${combat.smokeVeilRounds}r)</span>` : "",
+      (combat.envenomRounds || 0) > 0 ? `<span class="ew-envenom-pill" title="Envenom: +2 DMG & Poison 2r">☠️ +2 PSN (${combat.envenomRounds}r)</span>` : ""
+    ].join("");
     if (hasWandEquipped(store.character)) {
       const ws = getWandSkillInfo(store.character);
       const conc = combat.concentration;
@@ -700,12 +717,55 @@ function syncHUD() {
           if (!sp) return `<button type="button" class="spell-slot-btn" disabled><span class="spell-slot-key">${idx + 1}</span><span>Empty</span></button>`;
           const armed = combat.armedSpell ? (combat.armedSpell === sp.id) : (sp.id === defaultSid);
           return `<button type="button" class="spell-slot-btn${armed ? " armed" : ""}" data-combat-spell="${sp.id}" title="${esc(sp.desc)} (Range 5)"><span class="spell-slot-key">${idx + 1}</span><span>${sp.icon} ${esc(sp.name)}</span></button>`;
-        }).join("");
+        }).join("") + activeBuffPills;
       }
       spellBar.style.display = "flex";
+    } else if (hasMeleeWeaponEquipped(store.character)) {
+      const style = getEquippedWeaponType(store.character);
+      const ss = getSwordSkillInfo(store.character, style);
+      const cds = combat.swordCooldowns || {};
+      const slotsHtml = [0, 1, 2, 3].map((idx) => {
+        const tid = ss.prepared[idx] || "";
+        const tech = tid ? SWORD_TECH_BY_ID[tid] : null;
+        if (!tech) return `<button type="button" class="spell-slot-btn sword-slot-btn" disabled><span class="spell-slot-key">${idx + 1}</span><span>Empty</span></button>`;
+        const cdLeft = Number(cds[tid]) || 0;
+        const armed = combat.armedSwordTech === tech.id;
+        const cdBadge = cdLeft > 0 ? `<span class="sword-cd-badge">${cdLeft}r</span>` : "";
+        return `<button type="button" class="spell-slot-btn sword-slot-btn${armed ? " armed" : ""}" data-combat-sword="${tech.id}" ${cdLeft > 0 ? "disabled" : ""} title="${esc(tech.desc)}"><span class="spell-slot-key">${idx + 1}</span><span>${tech.icon} ${esc(tech.name)}${cdBadge}</span></button>`;
+      }).join("");
+      spellBar.innerHTML = slotsHtml + activeBuffPills;
+      spellBar.style.display = "flex";
+    } else if (hasBowEquipped(store.character)) {
+      const bs = getBowSkillInfo(store.character);
+      const cds = combat.bowCooldowns || {};
+      const slotsHtml = [0, 1, 2, 3].map((idx) => {
+        const tid = bs.prepared[idx] || "";
+        const tech = tid ? BOW_TECH_BY_ID[tid] : null;
+        if (!tech) return `<button type="button" class="spell-slot-btn bow-slot-btn" disabled><span class="spell-slot-key">${idx + 1}</span><span>Empty</span></button>`;
+        const cdLeft = Number(cds[tid]) || 0;
+        const armed = combat.armedBowTech === tech.id;
+        const cdBadge = cdLeft > 0 ? `<span class="sword-cd-badge">${cdLeft}r</span>` : "";
+        return `<button type="button" class="spell-slot-btn bow-slot-btn${armed ? " armed" : ""}" data-combat-bow="${tech.id}" ${cdLeft > 0 ? "disabled" : ""} title="${esc(tech.desc)}"><span class="spell-slot-key">${idx + 1}</span><span>${tech.icon} ${esc(tech.name)}${cdBadge}</span></button>`;
+      }).join("");
+      spellBar.innerHTML = slotsHtml + activeBuffPills;
+      spellBar.style.display = "flex";
+    } else if (hasDaggerEquipped(store.character)) {
+      const ds = getDaggerSkillInfo(store.character);
+      const cds = combat.daggerCooldowns || {};
+      const slotsHtml = [0, 1, 2, 3].map((idx) => {
+        const tid = ds.prepared[idx] || "";
+        const tech = tid ? DAGGER_TECH_BY_ID[tid] : null;
+        if (!tech) return `<button type="button" class="spell-slot-btn dagger-slot-btn" disabled><span class="spell-slot-key">${idx + 1}</span><span>Empty</span></button>`;
+        const cdLeft = Number(cds[tid]) || 0;
+        const armed = combat.armedDaggerTech === tech.id;
+        const cdBadge = cdLeft > 0 ? `<span class="sword-cd-badge">${cdLeft}r</span>` : "";
+        return `<button type="button" class="spell-slot-btn dagger-slot-btn${armed ? " armed" : ""}" data-combat-dagger="${tech.id}" ${cdLeft > 0 ? "disabled" : ""} title="${esc(tech.desc)}"><span class="spell-slot-key">${idx + 1}</span><span>${tech.icon} ${esc(tech.name)}${cdBadge}</span></button>`;
+      }).join("");
+      spellBar.innerHTML = slotsHtml + activeBuffPills;
+      spellBar.style.display = "flex";
     } else {
-      spellBar.innerHTML = "";
-      spellBar.style.display = "none";
+      spellBar.innerHTML = activeBuffPills;
+      spellBar.style.display = activeBuffPills ? "flex" : "none";
     }
     let pillWrap = document.getElementById("combat-comp-heals");
     if (!pillWrap) {
@@ -890,7 +950,7 @@ function renderDrawer(pendingText = "", isNewScene = false) {
   const coinEl = $("coin-pickup");
   if (store.pendingCoinsCopper > 0) {
     coinEl.className = "";
-    coinEl.innerHTML = `<div class="ew-take-row"><span class="ew-take-label">Found ${fmtGP(store.pendingCoinsCopper)}</span><button type="button" class="ew-take-btn" data-collect-coins="1">Take</button> <button type="button" class="ew-take-btn" data-leave-coins="1">Leave</button></div>`;
+    coinEl.innerHTML = `<div class="ew-take-row"><span class="ew-take-label">Found ${fmtGP(store.pendingCoinsCopper)}</span><span class="ew-take-actions"><button type="button" class="ew-take-btn ew-take-primary" data-collect-coins="1">Take</button><button type="button" class="ew-take-btn ew-leave-btn" data-leave-coins="1">Leave</button></span></div>`;
   } else {
     coinEl.className = "hidden";
     coinEl.innerHTML = "";
@@ -905,8 +965,8 @@ function renderDrawer(pendingText = "", isNewScene = false) {
       : (type === "ring" ? "leftRing"
       : (type === "charm" ? "charm1" : "")));
     const isTMap = /treasure\s*map/i.test(String(name || ""));
-    const useMapBtn = isTMap ? `<button type="button" class="ew-take-btn" data-loot-slot="use-map">Use</button> ` : "";
-    const eqBtn = eqSlot ? `<button type="button" class="ew-take-btn" data-loot-slot="${eqSlot}">Equip</button> ` : "";
+    const useMapBtn = isTMap ? `<button type="button" class="ew-take-btn ew-take-primary" data-loot-slot="use-map">Use</button>` : "";
+    const eqBtn = eqSlot ? `<button type="button" class="ew-take-btn ew-take-primary" data-loot-slot="${eqSlot}">Equip</button>` : "";
     lootEl.className = "";
     lootEl.style.display = "";
     let swapHtml = "";
@@ -914,10 +974,10 @@ function renderDrawer(pendingText = "", isNewScene = false) {
     if (sw && sw.newItem === name) {
       const pack = store.character?.slots?.backpack || [];
       const rows = pack.map((it, i) => it ? `<button type="button" class="ew-swap-btn" data-swap-drop-idx="${i}"><span>Drop ${esc(it)}</span><span>Slot ${i + 1}</span></button>` : "").filter(Boolean).join("");
-      const discardBtn = sw.mode === "equip" && sw.oldItem ? `<button type="button" class="ew-take-btn" data-swap-discard-old="1">Discard ${esc(sw.oldItem)} &amp; Equip</button> ` : "";
-      swapHtml = `<div class="ew-swap-box"><div class="ew-swap-head">${esc(sw.reason)}</div><div class="ew-swap-list">${rows}</div><div class="ew-swap-actions">${discardBtn}<button type="button" class="ew-take-btn" data-swap-cancel="1">Cancel</button></div></div>`;
+      const discardBtn = sw.mode === "equip" && sw.oldItem ? `<button type="button" class="ew-take-btn ew-take-primary" data-swap-discard-old="1">Discard ${esc(sw.oldItem)} &amp; Equip</button> ` : "";
+      swapHtml = `<div class="ew-swap-box"><div class="ew-swap-head">${esc(sw.reason)}</div><div class="ew-swap-list">${rows}</div><div class="ew-swap-actions">${discardBtn}<button type="button" class="ew-take-btn ew-leave-btn" data-swap-cancel="1">Cancel</button></div></div>`;
     }
-    lootEl.innerHTML = `<div class="ew-take-row"><span class="ew-take-label">${formatItemBadge(name)}</span><span>${useMapBtn}${eqBtn}<button type="button" class="ew-take-btn" data-loot-slot="pack">Take</button> <button type="button" class="ew-take-btn" data-loot-slot="leave">Leave</button></span></div>${swapHtml}`;
+    lootEl.innerHTML = `<div class="ew-take-row"><span class="ew-take-label">${formatItemBadge(name)}</span><span class="ew-take-actions">${useMapBtn}${eqBtn}<button type="button" class="ew-take-btn ew-take-primary" data-loot-slot="pack">Take</button><button type="button" class="ew-take-btn ew-leave-btn" data-loot-slot="leave">Leave</button></span></div>${swapHtml}`;
   } else {
     lootEl.className = "hidden";
     lootEl.innerHTML = "";
@@ -1053,9 +1113,7 @@ function renderDrawer(pendingText = "", isNewScene = false) {
   const npcLeadEl = $("npc-lead-bar");
   if (npcLeadEl) {
     const isNpcChat = Boolean(store.activeInterlocutor && store.activeInterlocutor.kind === "npc");
-    const isBuildingChat = Boolean(store.activeInterlocutor && store.activeInterlocutor.kind === "building");
     const isWildEncounter = Boolean(viewState.mode === "overworld" && store.encounterHexKey && !store.pendingCompanion);
-    const canAskLeads = !isNewScene && (isNpcChat || isBuildingChat) && store.leads.length > 0 && viewState.mode !== "combat";
     const partyFull = (store.character?.companions?.length || 0) >= getMaxCompanions();
     const activePoiRecruitBlocked = Boolean(
       store.activeInterlocutor && (
@@ -1068,22 +1126,11 @@ function renderDrawer(pendingText = "", isNewScene = false) {
     const canRecruit = !isNewScene && (isNpcChat || isWildEncounter) && viewState.mode !== "combat" && !store.pendingCompanion && !partyFull && !(isNpcChat && activePoiRecruitBlocked);
     const showPartyFullNote = !isNewScene && isNpcChat && viewState.mode !== "combat" && !store.pendingCompanion && partyFull && !activePoiRecruitBlocked;
 
-    if (canAskLeads || canRecruit) {
-      const parts = [];
-      if (canRecruit) {
-        const chaMod = fmtMod(getMod(getEffectiveStat("CHA")));
-        const targetLbl = isNpcChat ? store.activeInterlocutor.name : "NPC";
-        parts.push(`<button type="button" class="ew-pill-btn ew-pill-recruit" data-recruit-npc="${esc(targetLbl)}"><span>Recruit</span><span class="ew-pill-tag">CHA ${chaMod}</span></button>`);
-      }
-      if (canAskLeads) {
-        const items = (store.leads || []).map((raw, i) => {
-          const txt = typeof raw === "string" ? raw : raw.text;
-          return `<button type="button" class="ew-lead-item" data-lead-ask="${i}">${esc(txt)}</button>`;
-        }).join("");
-        parts.push(`<details class="ew-leads-drop"><summary class="ew-pill-btn ew-pill-leads">Leads (${store.leads.length}) ▾</summary><div class="ew-leads-menu">${items}</div></details>`);
-      }
+    if (canRecruit) {
+      const chaMod = fmtMod(getMod(getEffectiveStat("CHA")));
+      const targetLbl = isNpcChat ? store.activeInterlocutor.name : "NPC";
       npcLeadEl.className = "ew-npc-pills";
-      npcLeadEl.innerHTML = parts.join("");
+      npcLeadEl.innerHTML = `<button type="button" class="ew-pill-btn ew-pill-recruit" data-recruit-npc="${esc(targetLbl)}"><span>Recruit</span><span class="ew-pill-tag">CHA ${chaMod}</span></button>`;
     } else {
       npcLeadEl.className = "hidden";
       npcLeadEl.innerHTML = "";
@@ -1195,7 +1242,6 @@ function renderDrawer(pendingText = "", isNewScene = false) {
         const trackHtml = dest
           ? `<button type="button" class="track-btn${l.tracked ? " on" : ""}" data-lead-track="${esc(l.id)}">${l.tracked ? "📍 Tracking" : "📍 Track on Map"}</button>`
           : `<button type="button" class="track-btn" data-lead-chart="${i}">🗺️ Chart &amp; Track</button>`;
-        const askLabel = store.activeInterlocutor ? `💬 Ask ${esc(store.activeInterlocutor.name)}` : ((viewState.mode === "explore" || store.activeVenue) ? "💬 Ask Here" : "💬 Pursue");
 
         return `
           <div class="lead-card${l.tracked ? " tracked" : ""}${isReady ? " ready" : ""}">
@@ -1218,7 +1264,6 @@ function renderDrawer(pendingText = "", isNewScene = false) {
                 ? `<button type="button" class="mini-btn" style="background:#166534;border-color:#4ade80;color:#dcfce7;font-weight:700;" data-verna-turnin="1">Turn In</button>`
                 : ""}
               ${trackHtml}
-              <button type="button" class="mini-btn" data-lead-ask="${i}">${askLabel}</button>
             </div>
           </div>`;
       }).join("")
@@ -1236,11 +1281,32 @@ function renderDrawer(pendingText = "", isNewScene = false) {
       </div>`;
     }).join("");
     $("leads-list").innerHTML += `<details style="margin-top:0.65rem;padding:0.45rem 0.6rem;background:rgba(15,23,42,0.55);border:1px solid rgba(255,255,255,0.1);border-radius:8px;">
-      <summary style="cursor:pointer;font-size:0.82rem;color:#94a3b8;font-weight:600;">🗑️ Deleted Leads (${delList.length})</summary>
+      <summary style="cursor:pointer;font-size:0.82rem;color:#94a3b8;font-weight:600;">🗑️ Dismissed Quests (${delList.length})</summary>
       <div style="margin-top:0.35rem;">${delItems}</div>
     </details>`;
   }
   if (leadsUpdated) saveState();
+
+  // Compact strip sizing + guaranteed auto-close when drawer has no remaining content
+  const _drawerEl = $("story-drawer");
+  if (_drawerEl) {
+    const _leEl = $("latest-exchange");
+    const _hasLatest = Boolean(_leEl && !_leEl.classList.contains("hidden") && _leEl.style.display !== "none" && _leEl.textContent.trim());
+    const _isCompact = Boolean(
+      !store.activeVenue &&
+      !pendingText &&
+      !_hasLatest &&
+      !store.pendingEquipSwap &&
+      !store.pendingCompanion &&
+      !store.pendingLeave &&
+      !store.fallenNotice &&
+      (store.pendingLoot || (Number(store.pendingCoinsCopper) || 0) > 0 || (store.quickActions || []).length > 0)
+    );
+    _drawerEl.classList.toggle("ew-compact-strip", _isCompact);
+  }
+  if (drawerOpen && !pendingText && !store.busy && !drawerOpenedManually) {
+    closeDrawerIfEmpty();
+  }
 }
 
 function renderProfileModal() {
@@ -1474,10 +1540,10 @@ function renderLoadoutModal() {
 
   const slotsEl = $("modal-slots");
   if (slotsEl) {
+    const eqWeaponType = getEquippedWeaponType(c);
     const spellbookHtml = (() => {
-      const wandOn = hasWandEquipped(c);
+      if (eqWeaponType !== "wand") return "";
       const ws = getWandSkillInfo(c);
-      if (!wandOn && ws.xp === 0) return "";
       const lockedInCombat = Boolean(combat.active);
       const prepHtml = [0, 1, 2, 3].map((slotIdx) => {
         const sid = ws.prepared[slotIdx] || "";
@@ -1523,7 +1589,7 @@ function renderLoadoutModal() {
       return `
         <div class="lo-spellbook">
           <div class="lo-sb-head">
-            <span class="lo-sec-title" style="color:#e9d5ff;">🪄 Prepared Spells ${wandOn ? "(Wand Equipped)" : "(Equip a Wand to Cast)"} ${lockedInCombat ? "· Locked in Combat" : ""}</span>
+            <span class="lo-sec-title" style="color:#e9d5ff;">🪄 Prepared Spells (Wand Equipped) ${lockedInCombat ? "· Locked in Combat" : ""}</span>
             <div class="lo-sb-xp-wrap">
               <span>${esc(xpLabel)}</span>
               <span class="lo-sb-bar"><span style="width:${ws.pct.toFixed(0)}%;"></span></span>
@@ -1534,8 +1600,219 @@ function renderLoadoutModal() {
         </div>`;
     })();
 
+    const swordbookHtml = (() => {
+      if (eqWeaponType !== "heavy_sword" && eqWeaponType !== "light_sword") return "";
+      const isHeavy = eqWeaponType === "heavy_sword";
+      const ss = getSwordSkillInfo(c, eqWeaponType);
+      const pool = getSwordTechPool(eqWeaponType);
+      const lockedInCombat = Boolean(combat.active);
+      const wNow = weaponInfo();
+      const defNow = getDefenseBreakdown(c);
+      const synBadges = [];
+      if (isHeavy) {
+        if (defNow.tankSynergy > 0) synBadges.push(`<span class="lo-synergy-badge tank">🛡️ Plate Bulwark +1 Soak</span>`);
+        else synBadges.push(`<span class="lo-synergy-badge inactive">Pair with Plate Armor for +1 Soak</span>`);
+      } else {
+        if (wNow.dualWield) synBadges.push(`<span class="lo-synergy-badge">⚔️ Dual-Wield +2 ATK, +${wNow.dualWieldDmgBonus} DMG</span>`);
+        if (wNow.skirmishSynergy) synBadges.push(`<span class="lo-synergy-badge">⛓️ Chainmail +1 ATK, +1 DMG</span>`);
+        else synBadges.push(`<span class="lo-synergy-badge inactive">Pair with Chainmail for +1 ATK/+1 DMG</span>`);
+      }
+      const prepHtml = [0, 1, 2, 3].map((slotIdx) => {
+        const tid = ss.prepared[slotIdx] || "";
+        const tech = tid ? SWORD_TECH_BY_ID[tid] : null;
+        const opts = [`<option value="">— Empty Slot —</option>`].concat(
+          ss.learned.map((id) => {
+            const d = SWORD_TECH_BY_ID[id];
+            return `<option value="${id}" ${id === tid ? "selected" : ""}>${d.icon} ${esc(d.name)}</option>`;
+          })
+        ).join("");
+        return `
+          <div class="lo-prep-slot${tech ? "" : " empty"}">
+            <div class="lo-prep-key">
+              <span>Slot ${slotIdx + 1} · Key ${slotIdx + 1}</span>
+              ${tech ? `<span style="color:#fbbf24;">${tech.cd}r CD${tech.freeAction ? " · Free" : ""}</span>` : ""}
+            </div>
+            <select class="lo-prep-select" data-sword-prep-slot="${slotIdx}" data-sword-style="${eqWeaponType}" ${lockedInCombat ? "disabled" : ""}>${opts}</select>
+            <div class="lo-prep-desc">${tech ? esc(tech.desc) : "Choose a learned technique before battle."}</div>
+          </div>`;
+      }).join("");
+
+      const unlearned = pool.filter((d) => !ss.learned.includes(d.id));
+      const styleLabel = isHeavy ? "Heavy Sword" : "Light Sword";
+      const learnHtml = ss.unlocksAvailable > 0 && unlearned.length
+        ? `<div style="margin-top:4px;">
+            <div class="lo-sec-title" style="color:#fde68a;margin-bottom:5px;">⚔️ ${ss.unlocksAvailable} New ${styleLabel} Technique${ss.unlocksAvailable === 1 ? "" : "s"} Ready — Choose to Learn</div>
+            <div class="lo-learn-grid">
+              ${unlearned.map((d) => `
+                <div class="lo-learn-card">
+                  <div style="min-width:0;">
+                    <div style="font-size:12.5px;font-weight:700;color:#fef08a;">${d.icon} ${esc(d.name)} <span style="font-size:10px;color:#fbbf24;">(${d.cd}r CD${d.freeAction ? " · Free" : ""})</span></div>
+                    <div style="font-size:11px;color:#cbd5e1;line-height:1.3;">${esc(d.desc)}</div>
+                  </div>
+                  <button type="button" class="mini-btn" style="border-color:${isHeavy ? "#60a5fa" : "#fb923c"};color:#fef08a;flex-shrink:0;" data-sword-learn="${d.id}" data-sword-style="${eqWeaponType}">Learn</button>
+                </div>`).join("")}
+            </div>
+          </div>`
+        : "";
+
+      const xpLabel = ss.allLearned
+        ? `${styleLabel} Skill: ${ss.xp.toLocaleString()} XP (All ${pool.length} Learned)`
+        : `${styleLabel} Skill: ${ss.xp.toLocaleString()} / ${ss.nextThreshold.toLocaleString()} XP (${SWORD_XP_PER_TECH - ss.xpIntoLevel} XP to next)`;
+
+      const titleTxt = isHeavy
+        ? "🛡️ Heavy Sword Techniques (Tank · Broadsword / Greatsword)"
+        : "⚔️ Light Sword Techniques (DPS · Longsword / Sabre)";
+      return `
+        <div class="lo-spellbook ${isHeavy ? "lo-heavybook" : "lo-swordbook"}">
+          <div class="lo-sb-head">
+            <span class="lo-sec-title" style="color:${isHeavy ? "#93c5fd" : "#fdba74"};">${titleTxt} ${lockedInCombat ? "· Locked in Combat" : ""}</span>
+            <div class="lo-sb-xp-wrap">
+              <span>${esc(xpLabel)}</span>
+              <span class="lo-sb-bar"><span style="width:${ss.pct.toFixed(0)}%;"></span></span>
+            </div>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px;">${synBadges.join("")}</div>
+          <div class="lo-prep-grid">${prepHtml}</div>
+          ${learnHtml}
+        </div>`;
+    })();
+
+    const bowbookHtml = (() => {
+      if (eqWeaponType !== "bow") return "";
+      const bs = getBowSkillInfo(c);
+      const lockedInCombat = Boolean(combat.active);
+      const wNow = weaponInfo();
+      const synBadges = [];
+      if (wNow.rangerSynergy) synBadges.push(`<span class="lo-synergy-badge ranger">🏹 Ranger Synergy +1 ATK, +1 DMG</span>`);
+      else synBadges.push(`<span class="lo-synergy-badge inactive">Pair with Leather Armor / Ranger's Cloak for +1 ATK/+1 DMG</span>`);
+
+      const prepHtml = [0, 1, 2, 3].map((slotIdx) => {
+        const tid = bs.prepared[slotIdx] || "";
+        const tech = tid ? BOW_TECH_BY_ID[tid] : null;
+        const opts = [`<option value="">— Empty Slot —</option>`].concat(
+          bs.learned.map((id) => {
+            const d = BOW_TECH_BY_ID[id];
+            return `<option value="${id}" ${id === tid ? "selected" : ""}>${d.icon} ${esc(d.name)}</option>`;
+          })
+        ).join("");
+        return `
+          <div class="lo-prep-slot${tech ? "" : " empty"}">
+            <div class="lo-prep-key">
+              <span>Slot ${slotIdx + 1} · Key ${slotIdx + 1}</span>
+              ${tech ? `<span style="color:#6ee7b7;">${tech.cd}r CD${tech.freeAction ? " · Free" : ""}</span>` : ""}
+            </div>
+            <select class="lo-prep-select" data-bow-prep-slot="${slotIdx}" ${lockedInCombat ? "disabled" : ""}>${opts}</select>
+            <div class="lo-prep-desc">${tech ? esc(tech.desc) : "Choose a learned bow technique before battle."}</div>
+          </div>`;
+      }).join("");
+
+      const unlearned = BOW_TECH_DEFS.filter((d) => !bs.learned.includes(d.id));
+      const learnHtml = bs.unlocksAvailable > 0 && unlearned.length
+        ? `<div style="margin-top:4px;">
+            <div class="lo-sec-title" style="color:#6ee7b7;margin-bottom:5px;">🏹 ${bs.unlocksAvailable} New Bow Technique${bs.unlocksAvailable === 1 ? "" : "s"} Ready — Choose to Learn</div>
+            <div class="lo-learn-grid">
+              ${unlearned.map((d) => `
+                <div class="lo-learn-card">
+                  <div style="min-width:0;">
+                    <div style="font-size:12.5px;font-weight:700;color:#d1fae5;">${d.icon} ${esc(d.name)} <span style="font-size:10px;color:#6ee7b7;">(${d.cd}r CD${d.freeAction ? " · Free" : ""})</span></div>
+                    <div style="font-size:11px;color:#cbd5e1;line-height:1.3;">${esc(d.desc)}</div>
+                  </div>
+                  <button type="button" class="mini-btn" style="border-color:#34d399;color:#d1fae5;flex-shrink:0;" data-bow-learn="${d.id}">Learn</button>
+                </div>`).join("")}
+            </div>
+          </div>`
+        : "";
+
+      const xpLabel = bs.allLearned
+        ? `Bow Skill: ${bs.xp.toLocaleString()} XP (All ${BOW_TECH_DEFS.length} Learned)`
+        : `Bow Skill: ${bs.xp.toLocaleString()} / ${bs.nextThreshold.toLocaleString()} XP (${BOW_XP_PER_TECH - bs.xpIntoLevel} XP to next)`;
+
+      return `
+        <div class="lo-spellbook lo-bowbook">
+          <div class="lo-sb-head">
+            <span class="lo-sec-title" style="color:#6ee7b7;">🏹 Bow &amp; Crossbow Techniques (Marksman) ${lockedInCombat ? "· Locked in Combat" : ""}</span>
+            <div class="lo-sb-xp-wrap">
+              <span>${esc(xpLabel)}</span>
+              <span class="lo-sb-bar"><span style="width:${bs.pct.toFixed(0)}%;"></span></span>
+            </div>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px;">${synBadges.join("")}</div>
+          <div class="lo-prep-grid">${prepHtml}</div>
+          ${learnHtml}
+        </div>`;
+    })();
+
+    const daggerbookHtml = (() => {
+      if (eqWeaponType !== "dagger") return "";
+      const ds = getDaggerSkillInfo(c);
+      const lockedInCombat = Boolean(combat.active);
+      const wNow = weaponInfo();
+      const synBadges = [];
+      if (wNow.dualWield) synBadges.push(`<span class="lo-synergy-badge rogue">🗡️ Dual-Wield +2 ATK, +${wNow.dualWieldDmgBonus} DMG</span>`);
+      if (wNow.rogueSynergy) synBadges.push(`<span class="lo-synergy-badge rogue">🥋 Leather Rogue Synergy +1 ATK, +1 DMG</span>`);
+      else synBadges.push(`<span class="lo-synergy-badge inactive">Pair with Leather Armor / Cloak for +1 ATK/+1 DMG</span>`);
+
+      const prepHtml = [0, 1, 2, 3].map((slotIdx) => {
+        const tid = ds.prepared[slotIdx] || "";
+        const tech = tid ? DAGGER_TECH_BY_ID[tid] : null;
+        const opts = [`<option value="">— Empty Slot —</option>`].concat(
+          ds.learned.map((id) => {
+            const d = DAGGER_TECH_BY_ID[id];
+            return `<option value="${id}" ${id === tid ? "selected" : ""}>${d.icon} ${esc(d.name)}</option>`;
+          })
+        ).join("");
+        return `
+          <div class="lo-prep-slot${tech ? "" : " empty"}">
+            <div class="lo-prep-key">
+              <span>Slot ${slotIdx + 1} · Key ${slotIdx + 1}</span>
+              ${tech ? `<span style="color:#67e8f9;">${tech.cd}r CD${tech.freeAction ? " · Free" : ""}</span>` : ""}
+            </div>
+            <select class="lo-prep-select" data-dagger-prep-slot="${slotIdx}" ${lockedInCombat ? "disabled" : ""}>${opts}</select>
+            <div class="lo-prep-desc">${tech ? esc(tech.desc) : "Choose a learned dagger technique before battle."}</div>
+          </div>`;
+      }).join("");
+
+      const unlearned = DAGGER_TECH_DEFS.filter((d) => !ds.learned.includes(d.id));
+      const learnHtml = ds.unlocksAvailable > 0 && unlearned.length
+        ? `<div style="margin-top:4px;">
+            <div class="lo-sec-title" style="color:#67e8f9;margin-bottom:5px;">🗡️ ${ds.unlocksAvailable} New Dagger Technique${ds.unlocksAvailable === 1 ? "" : "s"} Ready — Choose to Learn</div>
+            <div class="lo-learn-grid">
+              ${unlearned.map((d) => `
+                <div class="lo-learn-card">
+                  <div style="min-width:0;">
+                    <div style="font-size:12.5px;font-weight:700;color:#cffafe;">${d.icon} ${esc(d.name)} <span style="font-size:10px;color:#67e8f9;">(${d.cd}r CD${d.freeAction ? " · Free" : ""})</span></div>
+                    <div style="font-size:11px;color:#cbd5e1;line-height:1.3;">${esc(d.desc)}</div>
+                  </div>
+                  <button type="button" class="mini-btn" style="border-color:#22d3ee;color:#cffafe;flex-shrink:0;" data-dagger-learn="${d.id}">Learn</button>
+                </div>`).join("")}
+            </div>
+          </div>`
+        : "";
+
+      const xpLabel = ds.allLearned
+        ? `Dagger Skill: ${ds.xp.toLocaleString()} XP (All ${DAGGER_TECH_DEFS.length} Learned)`
+        : `Dagger Skill: ${ds.xp.toLocaleString()} / ${ds.nextThreshold.toLocaleString()} XP (${DAGGER_XP_PER_TECH - ds.xpIntoLevel} XP to next)`;
+
+      return `
+        <div class="lo-spellbook lo-daggerbook">
+          <div class="lo-sb-head">
+            <span class="lo-sec-title" style="color:#67e8f9;">🗡️ Dagger &amp; Rogue Techniques (Skirmisher) ${lockedInCombat ? "· Locked in Combat" : ""}</span>
+            <div class="lo-sb-xp-wrap">
+              <span>${esc(xpLabel)}</span>
+              <span class="lo-sb-bar"><span style="width:${ds.pct.toFixed(0)}%;"></span></span>
+            </div>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px;">${synBadges.join("")}</div>
+          <div class="lo-prep-grid">${prepHtml}</div>
+          ${learnHtml}
+        </div>`;
+    })();
+
     slotsEl.innerHTML = `
       ${spellbookHtml}
+      ${swordbookHtml}
+      ${bowbookHtml}
+      ${daggerbookHtml}
       ${quickBarHtml}
       <div class="lo-columns">
         <div class="lo-col">
@@ -1677,6 +1954,8 @@ function syncUI() {
   if ($("loadout-modal") && !$("loadout-modal").classList.contains("hidden")) renderLoadoutModal();
   if ($("profile-modal") && !$("profile-modal").classList.contains("hidden")) renderProfileModal();
   if ($("party-modal") && !$("party-modal").classList.contains("hidden")) renderPartyModal();
+  if (store.postBattleModal?.open) renderPostBattleModal();
+  if (store.activeActorModal?.open) renderActorModal();
 }
 
 // ==============================================================================
@@ -1700,6 +1979,8 @@ function renderFrame() {
 
     if (viewState.mode === "overworld") drawOverworld(ctx, w, h, { drawResurrectionDebtTracker, drawTreasureMapXs });
     else drawDetailAndCombat(ctx, w, h, { drawCampgroundOverlay });
+  } else {
+    hideRadarCompass();
   }
   requestAnimationFrame(renderFrame);
 }
@@ -1898,15 +2179,27 @@ function stepOverworldTo(hit) {
   }
 
   store.atlasState.playerPos = { q: hit.q, r: hit.r };
+  advanceOverworldTime(1);
   playStepSfx(isBoatNow ? "boat" : (isHorseNow ? "horse" : "foot"));
   store.encounterHexKey = null;
   store.activeVenue = null;
   clearActiveInterlocutor();
-  revealOverworldAround(hit.q, hit.r, _owWx.overworldRevealRadius);
+  const _stepWx = getWeatherEffects({ mode: "overworld" });
+  revealOverworldAround(hit.q, hit.r, _stepWx.overworldRevealRadius);
+  const actorAlerts = tickOverworldLivingActors({ q: hit.q, r: hit.r });
+  if (actorAlerts && actorAlerts.length) {
+    flashNotice(actorAlerts[0], 3000);
+  }
+  const hitActor = getLivingActorAt(hit.q, hit.r);
   saveState();
   updateCameraTarget(false);
   if (drawerOpen) setDrawerOpen(false);
   syncUI();
+  if (hitActor) {
+    if (viewState.autoWalkActive && typeof cancelOverworldAutoWalk === "function") cancelOverworldAutoWalk();
+    openActorModal(hitActor);
+    return;
+  }
 
   // Discovery XP (+5) the first time you uncover a landmark on the overworld
   {
@@ -2197,6 +2490,51 @@ canvas.addEventListener("click", async (e) => {
     const isSelfClick = Boolean(viewState.player && x === viewState.player.x && y === viewState.player.y);
     const clickDist = viewState.player ? distDet(viewState.player, { x, y }) : 99;
     const clickBlocked = isBlocked(x, y) || isHexWallBlocked(x, y);
+    if (combat.armedSwordTech) {
+      if (shouldCombatClickMoveInsteadOfSwordTech(combat.armedSwordTech, {
+        dist: clickDist,
+        blocked: clickBlocked,
+        hasEnemy: Boolean(enAtClick),
+        hasAlly: allyAtClick,
+        isSelf: isSelfClick
+      })) {
+        await stepCombatTo(x, y);
+        return;
+      }
+      await executeSwordTech(combat.armedSwordTech, x, y, hooks);
+      syncUI();
+      return;
+    }
+    if (combat.armedBowTech) {
+      if (shouldCombatClickMoveInsteadOfBowTech(combat.armedBowTech, {
+        dist: clickDist,
+        blocked: clickBlocked,
+        hasEnemy: Boolean(enAtClick),
+        hasAlly: allyAtClick,
+        isSelf: isSelfClick
+      })) {
+        await stepCombatTo(x, y);
+        return;
+      }
+      await executeBowTech(combat.armedBowTech, x, y, hooks);
+      syncUI();
+      return;
+    }
+    if (combat.armedDaggerTech) {
+      if (shouldCombatClickMoveInsteadOfDaggerTech(combat.armedDaggerTech, {
+        dist: clickDist,
+        blocked: clickBlocked,
+        hasEnemy: Boolean(enAtClick),
+        hasAlly: allyAtClick,
+        isSelf: isSelfClick
+      })) {
+        await stepCombatTo(x, y);
+        return;
+      }
+      await executeDaggerTech(combat.armedDaggerTech, x, y, hooks);
+      syncUI();
+      return;
+    }
     if (combat.armedSpell) {
       if (shouldCombatClickMoveInsteadOfCast(combat.armedSpell, {
         dist: clickDist,
@@ -2275,7 +2613,13 @@ async function stepCombatTo(x, y) {
 let _detailStepBusy = false;
 async function handleExploreDetailCell(x, y) {
   if (_detailStepBusy || viewState.mode !== "explore" || !viewState.player) return;
-  if (x === viewState.player.x && y === viewState.player.y) { setDrawerOpen(!drawerOpen); return; }
+  if (x === viewState.player.x && y === viewState.player.y) {
+    if (!drawerOpen && viewState.isCampScene) {
+      store.activeVenue = viewState.campData?.isHomeBase ? "homebase" : "camp";
+    }
+    setDrawerOpen(!drawerOpen);
+    return;
+  }
   if (distDet(viewState.player, { x, y }) !== 1) return;
   _detailStepBusy = true;
   try {
@@ -2509,6 +2853,14 @@ async function handleExploreDetailCell(x, y) {
     }
     if (isBlocked(x, y)) return;
     if (x === viewState.escapeHex.x && y === viewState.escapeHex.y) {
+      if (viewState.isCampScene) {
+        if (viewState.campData?.isHomeBase) {
+          await leaveHomeBase();
+        } else {
+          await breakOverworldCamp();
+        }
+        return;
+      }
       if (viewState.submapLevel > 1) { persistSubmap(); openDetailMap(viewState.submapLevel - 1); checkTownGuardHostilityOnEntry();
       syncUI(); }
       else {
@@ -2589,6 +2941,14 @@ const KEY_AXIAL = { q: [0, -1], e: [1, -1], a: [-1, 0], d: [1, 0], z: [-1, 1], c
 const wasdAltState = { northNext: 0, southNext: 0 };
 
 function handleGlobalEscape() {
+  if (store.activeActorModal?.open) {
+    closeActorModal();
+    return;
+  }
+  if (store.postBattleModal?.open && !store.pendingEquipSwap) {
+    closePostBattleModal();
+    return;
+  }
   // 1. Context menus (hide any open menu first)
   let closedMenu = false;
   const npcMenu = document.getElementById("npc-ctx-menu");
@@ -2659,6 +3019,24 @@ function handleGlobalEscape() {
       syncUI();
       return;
     }
+    if (combat.armedSwordTech) {
+      combat.armedSwordTech = null;
+      setTicker("Sword technique targeting canceled.");
+      syncUI();
+      return;
+    }
+    if (combat.armedBowTech) {
+      combat.armedBowTech = null;
+      setTicker("Bow technique targeting canceled.");
+      syncUI();
+      return;
+    }
+    if (combat.armedDaggerTech) {
+      combat.armedDaggerTech = null;
+      setTicker("Dagger technique targeting canceled.");
+      syncUI();
+      return;
+    }
     if (combat.allyOrder) {
       combat.allyOrder = null;
       setTicker("Formation order canceled.");
@@ -2679,7 +3057,7 @@ function handleGlobalEscape() {
 
 function isAnyBlockingModalOpen() {
   const candidates = document.querySelectorAll(
-    ".modal-backdrop, #alignment-modal, #noticeboard-modal, #creator-screen, #ew-chapter-modal, #ew-worldmap-modal, #ew-story-log-modal, #ew-rumors-modal, #ew-recruit-modal"
+    ".modal-backdrop, #alignment-modal, #noticeboard-modal, #creator-screen, #ew-chapter-modal, #ew-worldmap-modal, #ew-story-log-modal, #ew-rumors-modal, #ew-recruit-modal, #ew-victory-modal, #ew-actor-modal, #ew-tmap-card"
   );
   for (const el of candidates) {
     if (!el) continue;
@@ -2703,10 +3081,10 @@ window.addEventListener("keydown", (ev) => {
   if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
   if (ev.key === "Tab") {
     ev.preventDefault();
-    if (!drawerOpen && viewState.isCampScene && viewState.campData?.isHomeBase) {
-      store.activeVenue = "homebase";
+    if (!drawerOpen && viewState.isCampScene) {
+      store.activeVenue = viewState.campData?.isHomeBase ? "homebase" : "camp";
     }
-    setDrawerOpen(!drawerOpen);
+    setDrawerOpen(!drawerOpen, { manual: !drawerOpen });
     return;
   }
 
@@ -2726,7 +3104,7 @@ window.addEventListener("keydown", (ev) => {
     return;
   }
 
-  // Combat wand spell hotkeys (1-4)
+  // Combat wand spell & sword technique hotkeys (1-4)
   if (viewState.mode === "combat" && combat.active && !combat.turnBusy && ["1", "2", "3", "4"].includes(ev.key)) {
     if (hasWandEquipped(store.character)) {
       const ws = getWandSkillInfo(store.character);
@@ -2734,6 +3112,28 @@ window.addEventListener("keydown", (ev) => {
       if (sid && typeof window._armCombatSpellById === "function") {
         ev.preventDefault();
         window._armCombatSpellById(sid);
+      }
+    } else if (hasMeleeWeaponEquipped(store.character)) {
+      const style = getEquippedWeaponType(store.character);
+      const ss = getSwordSkillInfo(store.character, style);
+      const tid = ss.prepared[Number(ev.key) - 1] || "";
+      if (tid && typeof window._armCombatSwordTechById === "function") {
+        ev.preventDefault();
+        window._armCombatSwordTechById(tid);
+      }
+    } else if (hasBowEquipped(store.character)) {
+      const bs = getBowSkillInfo(store.character);
+      const tid = bs.prepared[Number(ev.key) - 1] || "";
+      if (tid && typeof window._armCombatBowTechById === "function") {
+        ev.preventDefault();
+        window._armCombatBowTechById(tid);
+      }
+    } else if (hasDaggerEquipped(store.character)) {
+      const ds = getDaggerSkillInfo(store.character);
+      const tid = ds.prepared[Number(ev.key) - 1] || "";
+      if (tid && typeof window._armCombatDaggerTechById === "function") {
+        ev.preventDefault();
+        window._armCombatDaggerTechById(tid);
       }
     }
     return;
@@ -2801,11 +3201,130 @@ document.addEventListener("click", async (ev) => {
   if (t.closest("[data-combat-surprise-skip]")) { combat.turnBusy = false; combat.surpriseChecked = true; combat.surprise = false; setTicker("Standard combat started."); syncUI(); return; }
   if (t.closest("[data-combat-escape]")) { await attemptCombatEscape(hooks); return; }
 
+  // Victory Modal Search & Continue buttons
+  if (t.closest("[data-vb-search]")) {
+    const btn = t.closest("[data-vb-search]");
+    if (btn) btn.disabled = true;
+    const mod = getMod(getEffectiveStat("WIS"));
+    const d20 = Math.floor(Math.random() * 20) + 1;
+    const total = d20 + mod;
+    await animateOverlayD20(d20, "WIS", mod, total, 11);
+    resolveLocalSearchLoot("Search the surrounding area", total, 11);
+    return;
+  }
+  if (t.closest("[data-vb-continue]")) {
+    closePostBattleModal();
+    return;
+  }
+
+  // Living Overworld Actor Modal actions
+  if (t.closest("[data-act-close]")) { closeActorModal(); return; }
+  const actModal = store.activeActorModal;
+  if (actModal?.open && actModal.actor) {
+    const actor = actModal.actor;
+    const carBuy = t.closest("[data-act-caravan-buy]");
+    if (carBuy) {
+      const res = buyCaravanOffer(actor, carBuy.dataset.actCaravanBuy);
+      actModal.msg = res.msg; actModal.err = !res.ok;
+      syncUI(); return;
+    }
+    if (t.closest("[data-act-caravan-sell-junk]")) {
+      const res = sellAllVendorItems();
+      actModal.msg = shopUI.msg || (res.count ? `Sold ${res.count} trade goods.` : "No junk to sell.");
+      actModal.err = !res.count;
+      syncUI(); return;
+    }
+    const carSell = t.closest("[data-act-caravan-sell]");
+    if (carSell) {
+      const ok = sellPackItem(Number(carSell.dataset.actCaravanSell));
+      actModal.msg = shopUI.msg || (ok ? "Sold item." : "Could not sell item.");
+      actModal.err = !ok;
+      syncUI(); return;
+    }
+    if (t.closest("[data-act-rumor]")) {
+      const res = claimActorRumor(actor);
+      actModal.msg = res.msg; actModal.err = !res.ok;
+      syncUI(); return;
+    }
+    const healBtn = t.closest("[data-act-healer]");
+    if (healBtn) {
+      const res = resolveHealerAction(actor, healBtn.dataset.actHealer);
+      actModal.msg = res.msg; actModal.err = !res.ok;
+      syncUI(); return;
+    }
+    const bardBtn = t.closest("[data-act-bard]");
+    if (bardBtn) {
+      const res = resolveBardAction(actor, bardBtn.dataset.actBard);
+      actModal.msg = res.msg; actModal.err = !res.ok;
+      syncUI(); return;
+    }
+    const trapBtn = t.closest("[data-act-trapper]");
+    if (trapBtn) {
+      const res = resolveTrapperAction(actor, trapBtn.dataset.actTrapper);
+      actModal.msg = res.msg; actModal.err = !res.ok;
+      syncUI(); return;
+    }
+    const sellBtn = t.closest("[data-act-sellsword]");
+    if (sellBtn) {
+      const action = sellBtn.dataset.actSellsword;
+      let total = 0;
+      if (action === "persuade") {
+        const mod = getMod(getEffectiveStat("CHA"));
+        const d20 = Math.floor(Math.random() * 20) + 1;
+        total = d20 + mod;
+        await animateOverlayD20(d20, "CHA", mod, total, 12);
+      }
+      const res = resolveSellswordAction(actor, action, total);
+      actModal.msg = res.msg; actModal.err = !res.ok;
+      if (res.hired) {
+        flashNotice(res.msg, 3600);
+        closeActorModal();
+        return;
+      }
+      syncUI(); return;
+    }
+    const patBtn = t.closest("[data-act-patrol]");
+    if (patBtn) {
+      const res = resolvePatrolAction(actor, patBtn.dataset.actPatrol);
+      actModal.msg = res.msg; actModal.err = !res.ok;
+      syncUI(); return;
+    }
+    const wagBtn = t.closest("[data-act-wagon]");
+    if (wagBtn) {
+      const action = wagBtn.dataset.actWagon;
+      const stat = action === "help" ? "STR" : "DEX";
+      const dc = action === "help" ? 11 : 12;
+      const mod = getMod(getEffectiveStat(stat));
+      const d20 = Math.floor(Math.random() * 20) + 1;
+      const total = d20 + mod;
+      await animateOverlayD20(d20, stat, mod, total, dc);
+      const res = resolveWagonAction(actor, action, total);
+      closeActorModal();
+      flashNotice(res.msg, 4000);
+      setTicker(res.msg);
+      if (res.ambush) {
+        startBattle([
+          { name: "Roadside Bandit", hp: 8, atk: 2, dmg: 3, range: 1, role: "melee" },
+          { name: "Bandit Lookout", hp: 6, atk: 2, dmg: 2, range: 3, role: "archer" }
+        ], [], { surprise: false, ambushed: true }, hooks);
+      }
+      syncUI(); return;
+    }
+  }
+
   // Coin pickup
   if (t.closest("[data-collect-coins]")) {
     const amt = collectPendingCoins();
-    if (amt) showNotice(`Collected ${fmtGP(amt)}`, "heal");
+    if (amt) {
+      if (store.postBattleModal?.open) {
+        store.postBattleModal.claimedChips.push(`💰 +${fmtGP(amt)}`);
+      } else {
+        showNotice(`Collected ${fmtGP(amt)}`, "heal");
+      }
+    }
     syncUI();
+    if (store.postBattleModal?.open) return;
+    closeDrawerIfEmpty();
     if (typeof window.maybeAutoExitEncounterPocket === "function") window.maybeAutoExitEncounterPocket(300);
     return;
   }
@@ -2826,6 +3345,9 @@ document.addEventListener("click", async (ev) => {
         showNotice(`Dropped ${dropped}, stashed ${sw.oldItem} & equipped ${sw.newItem}`, "heal");
       }
       store.pendingEquipSwap = null;
+      if (store.postBattleModal?.open) {
+        store.postBattleModal.claimedChips.push(sw.mode === "pack" ? `🎒 ${sw.newItem}` : `⚔️ ${sw.newItem}`);
+      }
       if (Array.isArray(store.pendingLootQueue) && store.pendingLootQueue.length > 0) {
         store.pendingLoot = store.pendingLootQueue.shift();
       } else {
@@ -2833,6 +3355,8 @@ document.addEventListener("click", async (ev) => {
       }
       saveState();
       syncUI();
+      if (store.postBattleModal?.open) return;
+      closeDrawerIfEmpty();
       if (typeof window.maybeAutoExitEncounterPocket === "function") window.maybeAutoExitEncounterPocket(300);
     }
     return;
@@ -2841,6 +3365,9 @@ document.addEventListener("click", async (ev) => {
     const sw = store.pendingEquipSwap;
     if (sw.mode === "equip") store.character.slots[sw.slot] = sw.newItem;
     store.pendingEquipSwap = null;
+    if (store.postBattleModal?.open) {
+      store.postBattleModal.claimedChips.push(`⚔️ ${sw.newItem}`);
+    }
     if (Array.isArray(store.pendingLootQueue) && store.pendingLootQueue.length > 0) {
       store.pendingLoot = store.pendingLootQueue.shift();
     } else {
@@ -2849,6 +3376,8 @@ document.addEventListener("click", async (ev) => {
     showNotice(`Equipped ${sw.newItem} (discarded ${sw.oldItem})`, "warn");
     saveState();
     syncUI();
+    if (store.postBattleModal?.open) return;
+    closeDrawerIfEmpty();
     if (typeof window.maybeAutoExitEncounterPocket === "function") window.maybeAutoExitEncounterPocket(300);
     return;
   }
@@ -2863,6 +3392,8 @@ document.addEventListener("click", async (ev) => {
     store.pendingCoinsCopper = 0;
     saveState();
     syncUI();
+    if (store.postBattleModal?.open) return;
+    closeDrawerIfEmpty();
     if (typeof window.maybeAutoExitEncounterPocket === "function") window.maybeAutoExitEncounterPocket(300);
     return;
   }
@@ -2909,39 +3440,79 @@ document.addEventListener("click", async (ev) => {
         return;
       }
       advanceOffer();
-      showNotice(`Took ${item}`, "heal");
+      if (store.postBattleModal?.open) {
+        store.postBattleModal.claimedChips.push(`🎒 ${item}`);
+      } else {
+        showNotice(`Took ${item}`, "heal");
+      }
     } else if (slot === "leave") {
       advanceOffer();
     } else {
       const slots = store.character.slots || (store.character.slots = {});
       if (!Array.isArray(slots.backpack)) slots.backpack = Array(10).fill("");
-      const prev = String(slots[slot] || "").trim();
-      if (!prev) {
-        slots[slot] = item;
-        advanceOffer();
-        showNotice(`Equipped ${item}`, "heal");
-      } else {
-        const stashed = addItemToBackpack(prev, 1);
-        if (stashed.added > 0) {
-          slots[slot] = item;
+      if (slot === "leftHand" || slot === "rightHand") {
+        const res = equipHandItemSafely(store.character, slot, item, -1);
+        if (res.ok) {
           advanceOffer();
-          showNotice(`Equipped ${item} (${prev} moved to bag)`, "heal");
+          const note = res.unequipped && res.unequipped.length
+            ? `Equipped ${item} (${res.unequipped.join(" & ")} moved to bag)`
+            : `Equipped ${item}`;
+          if (store.postBattleModal?.open) {
+            store.postBattleModal.claimedChips.push(`⚔️ ${item}`);
+          } else {
+            showNotice(note, "heal");
+          }
         } else {
           store.pendingEquipSwap = {
             mode: "equip",
             newItem: item,
-            oldItem: prev,
+            oldItem: res.prevItem || slots[slot] || "",
             slot,
-            reason: `Bag is full — drop an item to stash ${prev} before equipping ${item}.`
+            reason: res.reason || `Bag is full — drop an item before equipping ${item}.`
           };
           saveState();
           syncUI();
           return;
         }
+      } else {
+        const prev = String(slots[slot] || "").trim();
+        if (!prev) {
+          slots[slot] = item;
+          advanceOffer();
+          if (store.postBattleModal?.open) {
+            store.postBattleModal.claimedChips.push(`⚔️ ${item}`);
+          } else {
+            showNotice(`Equipped ${item}`, "heal");
+          }
+        } else {
+          const stashed = addItemToBackpack(prev, 1);
+          if (stashed.added > 0) {
+            slots[slot] = item;
+            advanceOffer();
+            if (store.postBattleModal?.open) {
+              store.postBattleModal.claimedChips.push(`⚔️ ${item}`);
+            } else {
+              showNotice(`Equipped ${item} (${prev} moved to bag)`, "heal");
+            }
+          } else {
+            store.pendingEquipSwap = {
+              mode: "equip",
+              newItem: item,
+              oldItem: prev,
+              slot,
+              reason: `Bag is full — drop an item to stash ${prev} before equipping ${item}.`
+            };
+            saveState();
+            syncUI();
+            return;
+          }
+        }
       }
     }
     saveState();
     syncUI();
+    if (store.postBattleModal?.open) return;
+    closeDrawerIfEmpty();
     if (typeof window.maybeAutoExitEncounterPocket === "function") window.maybeAutoExitEncounterPocket(300);
     return;
   }
@@ -3471,23 +4042,25 @@ document.addEventListener("click", async (ev) => {
       else if (ltype === "ring") targetKey = !sl.leftRing ? "leftRing" : (!sl.rightRing ? "rightRing" : "leftRing");
       else if (isCharm) targetKey = !sl.charm1 ? "charm1" : (!sl.charm2 ? "charm2" : "charm1");
       if (targetKey) {
-        if (/\b(wand|bow|shortbow|longbow|crossbow|greatsword|battleaxe|greataxe|warhammer|halberd|claymore|maul|pike|glaive|two-handed)\b/i.test(String(item)) && (targetKey === "leftHand" || targetKey === "rightHand")) {
-          const otherKey = targetKey === "leftHand" ? "rightHand" : "leftHand";
-          if (sl[otherKey]) {
-            const openIdx = sl.backpack.findIndex((x, bi) => bi !== idx && (!x || !String(x).trim()));
-            if (openIdx === -1) {
-              if ($("slot-feedback")) $("slot-feedback").textContent = "This item requires an empty off-hand — free a backpack slot first.";
-              return;
-            }
-            sl.backpack[openIdx] = sl[otherKey];
-            sl[otherKey] = "";
+        if (targetKey === "leftHand" || targetKey === "rightHand") {
+          const res = equipHandItemSafely(store.character, targetKey, item, idx);
+          if (!res.ok) {
+            if ($("slot-feedback")) $("slot-feedback").textContent = res.reason || "Cannot equip that item right now.";
+            return;
           }
+          const fb = document.getElementById("slot-feedback");
+          if (fb) {
+            fb.textContent = res.unequipped && res.unequipped.length
+              ? `Equipped ${item} in ${targetKey} (moved ${res.unequipped.join(" & ")} to bag).`
+              : `Equipped ${item} in ${targetKey}.`;
+          }
+        } else {
+          const prev = sl[targetKey] || "";
+          sl[targetKey] = item;
+          sl.backpack[idx] = prev;
+          const fb = document.getElementById("slot-feedback");
+          if (fb) fb.textContent = `Equipped ${item} in ${targetKey}.`;
         }
-        const prev = sl[targetKey] || "";
-        sl[targetKey] = item;
-        sl.backpack[idx] = prev;
-        const fb = document.getElementById("slot-feedback");
-        if (fb) fb.textContent = `Equipped ${item} in ${targetKey}.`;
         saveState();
         syncUI();
         const lm = document.getElementById("loadout-modal");
@@ -3587,30 +4160,7 @@ document.addEventListener("click", async (ev) => {
     return;
   }
 
-  // Leads & Debt
-  const askBtn = t.closest("[data-lead-ask]");
-  if (askBtn) {
-    const idx = Number(askBtn.dataset.leadAsk);
-    const l = store.leads[idx];
-    if (l) {
-      const txt = typeof l === "string" ? l : l.text;
-      $("leads-pop").classList.add("hidden");
-      setDrawerOpen(true);
-      const talk = store.activeInterlocutor;
-      let prompt = "";
-      if (talk) {
-        prompt = talk.kind === "building"
-          ? `I ask the folks at the ${talk.name} what they know about this lead: "${txt}". [ASK_LEAD: target="${talk.name}" | lead="${txt}"]`
-          : `I ask ${talk.name} what they know about this lead: "${txt}". [ASK_LEAD: target="${talk.name}" | lead="${txt}"]`;
-      } else {
-        prompt = (viewState.mode === "explore" || store.activeVenue)
-          ? `I ask the locals here what they know about this lead: "${txt}". [ASK_LEAD: target="locals" | lead="${txt}"]`
-          : `I investigate and follow up on this lead: "${txt}".`;
-      }
-      sendTurn(prompt, hooks);
-    }
-    return;
-  }
+  // Quest dismissal & restore
   const leadDel = t.closest("[data-lead-del]");
   if (leadDel) {
     const idx = Number(leadDel.dataset.leadDel);
@@ -3669,6 +4219,11 @@ document.addEventListener("click", async (ev) => {
 $("btn-center").onclick = () => { viewState.pan = { x: 0, y: 0 }; updateCameraTarget(true); };
 $("btn-enter").onclick = () => {
   if (viewState.mode === "explore") {
+    if (viewState.isCampScene) {
+      if (viewState.campData?.isHomeBase) void leaveHomeBase();
+      else void breakOverworldCamp();
+      return;
+    }
     const title = viewState.submapTitle;
     clearStoryAndActionsPanel("exit_overworld"); const outHex = exitToOverworld();
     syncUI();
@@ -3680,10 +4235,10 @@ $("btn-close-loadout").onclick = () => $("loadout-modal").classList.add("hidden"
 $("btn-leads").onclick = () => $("leads-pop").classList.toggle("hidden");
 $("btn-leads-close").onclick = () => $("leads-pop").classList.add("hidden");
 $("btn-drawer").onclick = () => {
-  if (!drawerOpen && viewState.isCampScene && viewState.campData?.isHomeBase) {
-    store.activeVenue = "homebase";
+  if (!drawerOpen && viewState.isCampScene) {
+    store.activeVenue = viewState.campData?.isHomeBase ? "homebase" : "camp";
   }
-  setDrawerOpen(!drawerOpen);
+  setDrawerOpen(!drawerOpen, { manual: !drawerOpen });
 };
 $("btn-tuck").onclick = () => setDrawerOpen(false);
 $("btn-menu").onclick = (e) => { e.stopPropagation(); $("menu-pop").classList.toggle("hidden"); };
@@ -3703,8 +4258,8 @@ function applySettingsToDOM(settings = getSettings()) {
   const keysPill = $("hud-keys-pill");
   if (keysPill) {
     if (settings.moveScheme === "wasd") {
-      keysPill.textContent = "WASD";
-      keysPill.title = "Move: W(N zig-zag NW↔NE) S(S zig-zag SW↔SE) A(W) D(E) · Tab: Story";
+      keysPill.textContent = "WASD/Arrows";
+      keysPill.title = "Move: W/↑ (N zig-zag NW↔NE) S/↓ (S zig-zag SW↔SE) A/← (W) D/→ (E) · Tab: Story";
     } else {
       keysPill.textContent = "QEA/ZDC";
       keysPill.title = "Move: Q(NW) E(NE) A(W) D(E) Z(SW) C(SE) · Tab: Story";
@@ -3875,6 +4430,9 @@ $("btn-reset").onclick = () => {
 // Combat stance buttons
 $("btn-stance-atk").onclick = () => {
   combat.armedSpell = null;
+  combat.armedSwordTech = null;
+  combat.armedBowTech = null;
+  combat.armedDaggerTech = null;
   const defSid = getDefaultPreparedSpellId(store.character);
   const defSp = defSid ? SPELL_BY_ID[defSid] : null;
   setTicker(defSp
@@ -4011,6 +4569,7 @@ function enterGame({ freshStart = false } = {}) {
     viewState.inDetailMap = false;
     revealOverworldAround(startHex.q, startHex.r, 2);
     ensureOverworldRoamingEnemies();
+  ensureOverworldLivingActors();
     updateCameraTarget(true);
     saveState();
     syncUI();
@@ -4027,6 +4586,7 @@ function enterGame({ freshStart = false } = {}) {
   syncHomeBaseNode();
   revealOverworldAround(pos.q, pos.r, 2);
   ensureOverworldRoamingEnemies();
+  ensureOverworldLivingActors();
   const startInfo = getOverworldHexInfo(pos.q, pos.r);
   if (startInfo.isLandmark && startInfo.node?.kind === "home_base") {
     void enterHomeBase({ skipFade: true });
@@ -4627,6 +5187,7 @@ function performCampRest() {
   });
   c.stepsSinceCampRest = 0;
   st.restedThisCamp = true;
+  advanceTimeToDawn();
   if (typeof recordChapterChecklistProgress === "function") recordChapterChecklistProgress("camp_wilds", 1);
   if (viewState.campData) {
     viewState.campData.healed = true;
@@ -5449,37 +6010,371 @@ if (typeof document !== "undefined" && !window.__ewQaLootObserver) {
   if (target) obs.observe(target, { childList: true });
 }
 
+// === BATTLE VICTORY & SPOILS POP-UP MODAL ===
+function openPostBattleModal({ slain = [], allyNote = "" } = {}) {
+  const names = (Array.isArray(slain) ? slain : [])
+    .map((u) => String(u?.name || "").trim())
+    .filter(Boolean);
+  store.postBattleModal = {
+    open: true,
+    slainNames: names,
+    allyNote: String(allyNote || "").trim(),
+    claimedChips: [],
+    searched: false,
+    searchResult: null
+  };
+  if (typeof setDrawerOpen === "function") setDrawerOpen(false);
+  renderPostBattleModal();
+}
+
+function closePostBattleModal() {
+  store.postBattleModal = null;
+  const el = document.getElementById("ew-victory-modal");
+  if (el) el.remove();
+  store.pendingLoot = null;
+  store.pendingLootQueue = [];
+  store.pendingCoinsCopper = 0;
+  store.pendingEquipSwap = null;
+  store.quickActions = (store.quickActions || []).filter((a) => !/search the surrounding area/i.test(String(a?.label || "")));
+  saveState();
+  finishPostBattleCleanup();
+  if (viewState.isCampScene && store.activeVenue === "camp") {
+    if (typeof setDrawerOpen === "function") setDrawerOpen(true);
+    syncUI();
+  }
+}
+
+function renderPostBattleModal() {
+  if (typeof document === "undefined") return;
+  const pb = store.postBattleModal;
+  let el = document.getElementById("ew-victory-modal");
+  if (!pb || !pb.open) {
+    if (el) el.remove();
+    return;
+  }
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "ew-victory-modal";
+    el.className = "ew-victory-overlay";
+    el.setAttribute("role", "dialog");
+    el.setAttribute("aria-modal", "true");
+    el.setAttribute("aria-label", "Battle Victory");
+    el.addEventListener("click", (ev) => {
+      if (ev.target === el && !store.pendingEquipSwap) closePostBattleModal();
+    });
+    document.body.appendChild(el);
+  }
+
+  const count = pb.slainNames.length;
+  const title = count === 1
+    ? `${pb.slainNames[0]} Defeated`
+    : (count > 1 ? `${count} Foes Defeated` : "Skirmish Won");
+  const subParts = [];
+  if (count > 1) subParts.push(pb.slainNames.slice(0, 4).join(", ") + (count > 4 ? ` & ${count - 4} more` : ""));
+  if (pb.allyNote) subParts.push(pb.allyNote);
+
+  const chipsHtml = pb.claimedChips.length
+    ? `<div class="ew-victory-claimed">${pb.claimedChips.map((ch) => `<span class="ew-victory-chip">✓ ${esc(ch)}</span>`).join("")}</div>`
+    : "";
+
+  const rows = [];
+  if ((Number(store.pendingCoinsCopper) || 0) > 0) {
+    rows.push(`
+      <div class="ew-victory-loot-row">
+        <span class="ew-victory-loot-label">💰 Found ${esc(fmtGP(store.pendingCoinsCopper))}</span>
+        <span class="ew-victory-loot-actions">
+          <button type="button" class="ew-vbtn-primary" data-collect-coins="1">Take</button>
+          <button type="button" class="ew-vbtn-muted" data-leave-coins="1">Leave</button>
+        </span>
+      </div>`);
+  }
+  if (store.pendingLoot) {
+    const { name, type } = store.pendingLoot;
+    const eqSlot = type === "armor" ? "armor"
+      : (type === "weapon" ? "rightHand"
+      : (type === "ring" ? "leftRing"
+      : (type === "charm" ? "charm1" : "")));
+    const isTMap = /treasure\s*map/i.test(String(name || ""));
+    const qLen = Array.isArray(store.pendingLootQueue) ? store.pendingLootQueue.length : 0;
+    const qBadge = qLen > 0 ? `<span class="ew-victory-queue-pill">+${qLen} more</span>` : "";
+    const useBtn = isTMap ? `<button type="button" class="ew-vbtn-primary" data-loot-slot="use-map">Use</button>` : "";
+    const eqBtn = eqSlot ? `<button type="button" class="ew-vbtn-primary" data-loot-slot="${eqSlot}">Equip</button>` : "";
+
+    let swapHtml = "";
+    const sw = store.pendingEquipSwap;
+    if (sw && sw.newItem === name) {
+      const pack = store.character?.slots?.backpack || [];
+      const dropBtns = pack
+        .map((it, i) => it ? `<button type="button" class="ew-victory-swap-btn" data-swap-drop-idx="${i}"><span>Drop ${esc(it)}</span><span>Slot ${i + 1}</span></button>` : "")
+        .filter(Boolean).join("");
+      const discardBtn = sw.mode === "equip" && sw.oldItem
+        ? `<button type="button" class="ew-vbtn-primary" data-swap-discard-old="1">Discard ${esc(sw.oldItem)} &amp; Equip</button>`
+        : "";
+      swapHtml = `
+        <div class="ew-victory-swap">
+          <div class="ew-victory-swap-head">${esc(sw.reason)}</div>
+          <div class="ew-victory-swap-list">${dropBtns}</div>
+          <div class="ew-victory-loot-actions">${discardBtn}<button type="button" class="ew-vbtn-muted" data-swap-cancel="1">Cancel</button></div>
+        </div>`;
+    }
+
+    rows.push(`
+      <div class="ew-victory-loot-row" style="flex-direction:column;align-items:stretch;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;">
+          <span class="ew-victory-loot-label">${formatItemBadge(name)}${qBadge}</span>
+          <span class="ew-victory-loot-actions">
+            ${useBtn}${eqBtn}
+            <button type="button" class="ew-vbtn-primary" data-loot-slot="pack">Take</button>
+            <button type="button" class="ew-vbtn-muted" data-loot-slot="leave">Leave</button>
+          </span>
+        </div>
+        ${swapHtml}
+      </div>`);
+  }
+
+  const spoilsHtml = rows.length
+    ? `<div class="ew-victory-box"><div class="ew-victory-section-label">Spoils Found</div>${rows.join("")}</div>`
+    : `<div class="ew-victory-box"><div class="ew-victory-empty">${pb.claimedChips.length ? "All spoils claimed." : "No loose spoils on the fallen."}</div></div>`;
+
+  const wisMod = getMod(getEffectiveStat("WIS"));
+  const wisLabel = `${wisMod >= 0 ? `+${wisMod}` : wisMod} WIS`;
+  let searchHtml = "";
+  if (!pb.searched) {
+    searchHtml = `<button type="button" class="ew-victory-search-btn" data-vb-search="1">🔍 Search the Surrounding Area · d20${esc(wisLabel)} (DC 11)</button>`;
+  } else if (pb.searchResult) {
+    const sr = pb.searchResult;
+    const tone = sr.won ? "#86efac" : "#c7b89c";
+    searchHtml = `<div class="ew-victory-search-res"><strong style="color:${tone};">${sr.won ? "✓ Search Succeeded" : "Search Complete"} (${sr.total} vs DC ${sr.dc})</strong><br />${esc(sr.msg)}${sr.compUpgradeNote ? `<br /><span style="color:#fde68a;">${esc(sr.compUpgradeNote)}</span>` : ""}</div>`;
+  }
+
+  const continueLabel = viewState.isCampScene ? "Return to Camp" : "Continue";
+
+  el.innerHTML = `
+    <div class="ew-victory-parchment">
+      <div class="ew-victory-seal">⚔️</div>
+      <div class="ew-victory-eyebrow">Battle Victory</div>
+      <h3 class="ew-victory-title">${esc(title)}</h3>
+      ${subParts.length ? `<div class="ew-victory-sub">${esc(subParts.join(" · "))}</div>` : ""}
+      ${chipsHtml}
+      ${spoilsHtml}
+      ${searchHtml}
+      <div class="ew-victory-foot">
+        <button type="button" class="ew-victory-continue" data-vb-continue="1">${esc(continueLabel)}</button>
+      </div>
+    </div>
+  `;
+}
+
+// === LIVING OVERWORLD ACTOR PARCHMENT MODAL ===
+function openActorModal(actor) {
+  if (!actor) return;
+  store.activeActorModal = { open: true, actor, msg: "", err: false };
+  if (typeof setDrawerOpen === "function") setDrawerOpen(false);
+  renderActorModal();
+}
+
+function closeActorModal() {
+  store.activeActorModal = null;
+  const el = document.getElementById("ew-actor-modal");
+  if (el) el.remove();
+  syncUI();
+}
+
+function renderActorModal() {
+  if (typeof document === "undefined") return;
+  const am = store.activeActorModal;
+  let el = document.getElementById("ew-actor-modal");
+  if (!am || !am.open || !am.actor) {
+    if (el) el.remove();
+    return;
+  }
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "ew-actor-modal";
+    el.className = "ew-victory-overlay";
+    el.setAttribute("role", "dialog");
+    el.setAttribute("aria-modal", "true");
+    el.addEventListener("click", (ev) => {
+      if (ev.target === el) closeActorModal();
+    });
+    document.body.appendChild(el);
+  }
+  const actor = am.actor;
+  const c = store.character;
+  const purse = getCopper();
+  const pack = Array.isArray(c?.slots?.backpack) ? c.slots.backpack : [];
+  let eyebrow = "Roadside Encounter";
+  let sub = "";
+  let body = "";
+
+  if (actor.type === "caravan") {
+    eyebrow = "Traveling Merchant Caravan";
+    sub = `Purse: ${fmtGP(purse)} · Rotating frontier wares & trail rumors`;
+    const stock = getCaravanItemsForActor(actor);
+    const buyRows = stock.map((it) => `
+      <div class="ew-victory-loot-row">
+        <span class="ew-victory-loot-label">${esc(it.name)}<br /><small style="color:#d6c5a3;font-weight:500;">${esc(it.desc || "")}</small></span>
+        <button type="button" class="ew-vbtn-primary" data-act-caravan-buy="${esc(it.id)}" ${purse >= it.price ? "" : "disabled"}>Buy · ${esc(fmtGP(it.price))}</button>
+      </div>`).join("");
+    const sellItems = pack.map((it, idx) => ({ it: String(it || "").trim(), idx })).filter((x) => x.it);
+    const sellRows = sellItems.length
+      ? sellItems.map(({ it, idx }) => `
+          <div class="ew-victory-loot-row">
+            <span class="ew-victory-loot-label">${esc(it)}</span>
+            <button type="button" class="ew-vbtn-muted" data-act-caravan-sell="${idx}">Sell</button>
+          </div>`).join("")
+      : `<div class="ew-victory-empty">Your backpack is empty.</div>`;
+    body = `
+      <div class="ew-victory-box"><div class="ew-victory-section-label">Rare Caravan Stock</div>${buyRows}</div>
+      <div class="ew-victory-box">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <span class="ew-victory-section-label">Sell From Backpack</span>
+          <button type="button" class="ew-vbtn-muted" data-act-caravan-sell-junk="1">Sell All Junk</button>
+        </div>
+        ${sellRows}
+      </div>
+      <button type="button" class="ew-victory-search-btn" data-act-rumor="1" ${actor.rumored ? "disabled" : ""}>${actor.rumored ? "Rumor Shared ✓" : "🗣️ Ask Driver for Local Rumor (Free)"}</button>`;
+  } else if (actor.type === "healer") {
+    eyebrow = "Pilgrim Healer";
+    sub = `Party HP ${c.hp}/${c.maxHp}${c.poisoned ? " · Poisoned" : ""} · Purse ${fmtGP(purse)}`;
+    body = `
+      <div class="ew-victory-box">
+        <div class="ew-victory-loot-row">
+          <span class="ew-victory-loot-label">Mend Party Wounds &amp; Cure Poison<br /><small style="color:#d6c5a3;font-weight:500;">+6 HP to you &amp; active allies</small></span>
+          <button type="button" class="ew-vbtn-primary" data-act-healer="mend" ${purse >= 150 ? "" : "disabled"}>1.50 GP</button>
+        </div>
+        <div class="ew-victory-loot-row">
+          <span class="ew-victory-loot-label">Pilgrim's Blessing<br /><small style="color:#d6c5a3;font-weight:500;">Soak 2 Ward (3 hits) · Good alignment</small></span>
+          <button type="button" class="ew-vbtn-primary" data-act-healer="alms" ${purse >= 200 ? "" : "disabled"}>2.00 GP</button>
+        </div>
+      </div>`;
+  } else if (actor.type === "bard") {
+    eyebrow = "Wandering Bard";
+    sub = `Songs of courage for the road · Purse ${fmtGP(purse)}`;
+    body = `
+      <div class="ew-victory-box">
+        <div class="ew-victory-loot-row">
+          <span class="ew-victory-loot-label">Rousing Frontier Ballad<br /><small style="color:#d6c5a3;font-weight:500;">+8 Loyalty to active companions &amp; eases stall</small></span>
+          <button type="button" class="ew-vbtn-primary" data-act-bard="ballad" ${purse >= 100 ? "" : "disabled"}>1.00 GP</button>
+        </div>
+        <div class="ew-victory-loot-row">
+          <span class="ew-victory-loot-label">Local Tale &amp; Rumor<br /><small style="color:#d6c5a3;font-weight:500;">Marks an unexplored ruin or keep</small></span>
+          <button type="button" class="ew-vbtn-muted" data-act-bard="rumor" ${actor.rumored ? "disabled" : ""}>${actor.rumored ? "Shared ✓" : "Free"}</button>
+        </div>
+      </div>`;
+  } else if (actor.type === "trapper") {
+    const pelts = countTrapperPelts();
+    eyebrow = "Frontier Trapper & Scout";
+    sub = `Pays 1.5× bonus coin for wild spoils · Purse ${fmtGP(purse)}`;
+    body = `
+      <div class="ew-victory-box">
+        <div class="ew-victory-loot-row">
+          <span class="ew-victory-loot-label">Sell Wild Spoils (Pelts, Hides, Venoms)<br /><small style="color:#d6c5a3;font-weight:500;">${pelts.units} item${pelts.units === 1 ? "" : "s"} · Bonus +${fmtGP(pelts.totalCopper)}</small></span>
+          <button type="button" class="ew-vbtn-primary" data-act-trapper="sell_pelts" ${pelts.units > 0 ? "" : "disabled"}>Sell All</button>
+        </div>
+        <div class="ew-victory-loot-row">
+          <span class="ew-victory-loot-label">Tallow Oil (+2 Lock)</span>
+          <button type="button" class="ew-vbtn-primary" data-act-trapper="buy_tallow" ${purse >= 150 ? "" : "disabled"}>1.50 GP</button>
+        </div>
+        <div class="ew-victory-loot-row">
+          <span class="ew-victory-loot-label">Venom Coating (+2 DMG)</span>
+          <button type="button" class="ew-vbtn-primary" data-act-trapper="buy_venom" ${purse >= 200 ? "" : "disabled"}>2.00 GP</button>
+        </div>
+        <div class="ew-victory-loot-row">
+          <span class="ew-victory-loot-label">Regional Landmark Chart</span>
+          <button type="button" class="ew-vbtn-primary" data-act-trapper="buy_chart" ${purse >= 300 ? "" : "disabled"}>3.00 GP</button>
+        </div>
+      </div>`;
+  } else if (actor.type === "sellsword") {
+    const cd = actor.compData || { name: "Kael", role: "melee", hp: 12, atk: 2, dmg: 4, range: 1 };
+    const fee = Math.max(0, Number(actor.feeCopper) || 700);
+    const chaMod = fmtMod(getMod(getEffectiveStat("CHA")));
+    eyebrow = "Roadside Sellsword";
+    sub = `${cd.role} · HP ${cd.hp} · ATK +${cd.atk} · DMG ${cd.dmg} · Range ${cd.range}`;
+    body = `
+      <div class="ew-victory-box">
+        <div class="ew-victory-loot-row">
+          <span class="ew-victory-loot-label">Bargain for Half Fee<br /><small style="color:#d6c5a3;font-weight:500;">CHA ${chaMod} vs DC 12</small></span>
+          <button type="button" class="ew-vbtn-muted" data-act-sellsword="persuade" ${actor.persuaded ? "disabled" : ""}>${actor.persuaded ? "Tried" : "Persuade"}</button>
+        </div>
+        <div class="ew-victory-loot-row">
+          <span class="ew-victory-loot-label">Hire ${esc(cd.name)}</span>
+          <button type="button" class="ew-vbtn-primary" data-act-sellsword="hire" ${purse >= fee && (c.companions || []).length < getMaxCompanions() ? "" : "disabled"}>Hire · ${esc(fmtGP(fee))}</button>
+        </div>
+      </div>`;
+  } else if (actor.type === "patrol") {
+    eyebrow = "Warden Road Patrol";
+    sub = "Keeps bandits off the roads between settlements.";
+    body = `
+      <div class="ew-victory-box">
+        <div class="ew-victory-loot-row">
+          <span class="ew-victory-loot-label">Spare Field Bandage<br /><small style="color:#d6c5a3;font-weight:500;">+2 HP (honorable travelers)</small></span>
+          <button type="button" class="ew-vbtn-primary" data-act-patrol="salve" ${actor.salveGiven ? "disabled" : ""}>${actor.salveGiven ? "Given ✓" : "Accept"}</button>
+        </div>
+        <div class="ew-victory-loot-row">
+          <span class="ew-victory-loot-label">Ask About Nearby Threats<br /><small style="color:#d6c5a3;font-weight:500;">Marks nearest unexplored site</small></span>
+          <button type="button" class="ew-vbtn-muted" data-act-patrol="rumor" ${actor.rumored ? "disabled" : ""}>${actor.rumored ? "Shared ✓" : "Ask"}</button>
+        </div>
+      </div>`;
+  } else {
+    const strMod = fmtMod(getMod(getEffectiveStat("STR")));
+    const dexMod = fmtMod(getMod(getEffectiveStat("DEX")));
+    eyebrow = "Roadside Wreck";
+    sub = "A broken axle tilts a merchant cart beside the trail.";
+    body = `
+      <div class="ew-victory-box">
+        <div class="ew-victory-loot-row">
+          <span class="ew-victory-loot-label">Help Right the Wheel<br /><small style="color:#d6c5a3;font-weight:500;">STR ${strMod} vs DC 11 · Reward, rumor &amp; Good alignment</small></span>
+          <button type="button" class="ew-vbtn-primary" data-act-wagon="help">Help</button>
+        </div>
+        <div class="ew-victory-loot-row">
+          <span class="ew-victory-loot-label">Salvage Spilled Crate<br /><small style="color:#d6c5a3;font-weight:500;">DEX ${dexMod} vs DC 12 · Risk of bandit ambush</small></span>
+          <button type="button" class="ew-vbtn-muted" data-act-wagon="salvage">Salvage</button>
+        </div>
+      </div>`;
+  }
+
+  const msgHtml = am.msg
+    ? `<div class="ew-victory-search-res" style="color:${am.err ? "#fca5a5" : "#86efac"};border-color:${am.err ? "rgba(248,113,113,0.45)" : "rgba(74,222,128,0.45)"};">${esc(am.msg)}</div>`
+    : "";
+
+  el.innerHTML = `
+    <div class="ew-victory-parchment">
+      <div class="ew-victory-seal">${esc(actor.icon || "🚐")}</div>
+      <div class="ew-victory-eyebrow">${esc(eyebrow)}</div>
+      <h3 class="ew-victory-title">${esc(actor.name)}</h3>
+      ${sub ? `<div class="ew-victory-sub">${esc(sub)}</div>` : ""}
+      ${body}
+      ${msgHtml}
+      <div class="ew-victory-foot">
+        <button type="button" class="ew-victory-continue" data-act-close="1">Leave</button>
+      </div>
+    </div>`;
+}
+
 if (typeof window !== "undefined" && !window.__ewInstantLootBound) {
   window.__ewInstantLootBound = true;
   window.addEventListener("elderwild-ready-to-loot", (ev) => {
-  store._areaSearchedThisFight = false;
-  store._pocketSearched = false;
-  store._lastVictoryLootedAt = Date.now();
-  const slain = Array.isArray(ev.detail?.slain) ? ev.detail.slain : [];
-  const allyNote = String(ev.detail?.allyNote || "").trim();
-  store.pendingVictoryLoot = null;
-  try {
-    const res = typeof rollVictoryLoot === "function"
-      ? rollVictoryLoot(slain)
-      : { added: [], totalCoins: 0, fullSkipped: [] };
-    // Exactly one clean Search action (no duplicate "Loot the fallen" buttons)
-    store.quickActions = [
-      { label: "Search the surrounding area", stat: "WIS", dc: 11, gear: "NONE" }
-    ];
-    store._suppressPostBattleText = true;
-    window.dispatchEvent(new CustomEvent("elderwild-combat-loot", { detail: { unitName: "fallen foes", ...res } }));
-    if (typeof setDrawerOpen === "function") setDrawerOpen(true);
-    saveState();
-    syncUI();
-    const latestEl = document.getElementById("latest-exchange");
-    if (latestEl) {
-      latestEl.innerHTML = "";
-      latestEl.classList.add("hidden");
+    store._areaSearchedThisFight = false;
+    store._pocketSearched = false;
+    store._lastVictoryLootedAt = Date.now();
+    const slain = Array.isArray(ev.detail?.slain) ? ev.detail.slain : [];
+    const allyNote = String(ev.detail?.allyNote || "").trim();
+    store.pendingVictoryLoot = null;
+    try {
+      const res = typeof rollVictoryLoot === "function"
+        ? rollVictoryLoot(slain)
+        : { added: [], totalCoins: 0, fullSkipped: [] };
+      store.quickActions = [];
+      store._suppressPostBattleText = false;
+      openPostBattleModal({ slain, allyNote });
+      window.dispatchEvent(new CustomEvent("elderwild-combat-loot", { detail: { unitName: "fallen foes", ...res } }));
+      saveState();
+      syncUI();
+    } catch (err) {
+      console.warn("Victory loot error:", err);
     }
-  } catch (err) {
-    console.warn("Victory loot error:", err);
-  }
-});
+  });
 }
 
 function stripDuplicateLootActions() {
@@ -6617,11 +7512,18 @@ function resolveLocalSearchLoot(label, total, dc = 11) {
 
   const won = total >= dc;
   if (!won) {
+    const failMsg = `Nothing else turns up around the battlefield.`;
+    if (store.postBattleModal?.open) {
+      store.postBattleModal.searched = true;
+      store.postBattleModal.searchResult = { won: false, total, dc, msg: failMsg, compUpgradeNote: "" };
+      saveState();
+      syncUI();
+      return;
+    }
     saveState();
     syncUI();
-    const failMsg = `Searched the area (${total} vs DC ${dc}) — nothing else turns up.`;
-    if (typeof flashNotice === "function") flashNotice(failMsg, 2600);
-    if (typeof setTicker === "function") setTicker(failMsg);
+    if (typeof flashNotice === "function") flashNotice(`Searched the area (${total} vs DC ${dc}) — nothing else turns up.`, 2600);
+    if (typeof setTicker === "function") setTicker(`Searched the area (${total} vs DC ${dc}) — nothing else turns up.`);
     const hasPending = Boolean(store.pendingLoot || (store.pendingLootQueue && store.pendingLootQueue.length) || (store.pendingCoinsCopper > 0));
     if (!hasPending && !store.activeVenue) {
       finishPostBattleCleanup();
@@ -6700,6 +7602,23 @@ function resolveLocalSearchLoot(label, total, dc = 11) {
 
     // Route directly into the right-side #loot-offer panel (Put in Backpack / Equip / Leave It)
     store.pendingLoot = { name: pick, type };
+  }
+
+  if (store.postBattleModal?.open) {
+    store.postBattleModal.searched = true;
+    store.postBattleModal.searchResult = {
+      won: true,
+      total,
+      dc,
+      msg: msg || "Found useful spoils nearby.",
+      compUpgradeNote: compUpgradeNote.trim()
+    };
+    if (msg && /GP|CP|SP/i.test(msg)) {
+      store.postBattleModal.claimedChips.push(`💰 ${msg.replace(/^You found\s+/i, "").replace(/\s*tucked away.*$/i, "")}`);
+    }
+    saveState();
+    syncUI();
+    return;
   }
 
   const hasOfferRow = Boolean(store.pendingLoot || (store.pendingLootQueue && store.pendingLootQueue.length) || store.pendingCoinsCopper > 0);
@@ -7467,17 +8386,19 @@ if (typeof window !== "undefined" && !window.__ewRpgDialogueV2) {
     const st = document.createElement("style");
     st.id = "ew-rpg-dialogue-v2-style";
     st.textContent = `
-      /* 3-Tier Single-Column RPG Dialogue Strip (preserves shop/venue drawers) */
+      /* 3-Tier Single-Column RPG Dialogue Strip (matches Elderwild parchment & gold theme) */
       #story-drawer:not(.ew-has-venue) {
-        padding: 12px 18px 12px !important;
-        background: linear-gradient(180deg, rgba(16, 15, 13, 0.96) 0%, rgba(10, 10, 9, 0.98) 100%) !important;
-        border-top: 1px solid rgba(212, 175, 55, 0.38) !important;
-        box-shadow: 0 -14px 40px rgba(0, 0, 0, 0.72) !important;
+        padding: 16px 22px 14px !important;
+        background: linear-gradient(168deg, #2b2116 0%, #1d150e 100%) !important;
+        border: 1.5px solid #c99738 !important;
+        border-radius: 12px !important;
+        box-shadow: 0 20px 50px rgba(0, 0, 0, 0.74), inset 0 0 34px rgba(201, 151, 56, 0.14), inset 0 1px 0 rgba(254, 243, 199, 0.16) !important;
+        color: #f4e6c8 !important;
       }
       #story-drawer:not(.ew-has-venue) .drawer-body {
         display: flex !important;
         flex-direction: column !important;
-        gap: 9px !important;
+        gap: 10px !important;
         max-width: 960px !important;
         margin: 0 auto !important;
         padding: 0 !important;
@@ -7490,27 +8411,34 @@ if (typeof window !== "undefined" && !window.__ewRpgDialogueV2) {
         align-items: baseline;
         gap: 8px;
         padding-right: 32px;
-        min-height: 20px;
+        padding-bottom: 8px;
+        margin-bottom: 2px;
+        border-bottom: 1px solid rgba(201, 151, 56, 0.28);
+        min-height: 22px;
       }
       #story-drawer.ew-has-venue #ew-speaker-header,
       #ew-speaker-header.empty {
         display: none !important;
       }
       .ew-speaker-name {
-        font-size: calc(0.96rem * var(--ew-text-scale, 1));
-        font-weight: 800;
-        letter-spacing: 0.08em;
+        font-family: "Cinzel", Georgia, serif;
+        font-size: calc(1.06rem * var(--ew-text-scale, 1));
+        font-weight: 700;
+        letter-spacing: 0.09em;
         text-transform: uppercase;
-        color: #facc15;
+        color: #fef3c7;
+        text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
       }
       .ew-speaker-role {
-        font-size: calc(0.9rem * var(--ew-text-scale, 1));
-        font-weight: 500;
-        color: #94a3b8;
+        font-family: "Cormorant Garamond", Georgia, serif;
+        font-size: calc(1.12rem * var(--ew-text-scale, 1));
+        font-style: italic;
+        font-weight: 600;
+        color: #d4a752;
       }
       .ew-speaker-dot {
-        color: rgba(148, 163, 184, 0.45);
-        font-size: calc(0.88rem * var(--ew-text-scale, 1));
+        color: rgba(212, 167, 82, 0.6);
+        font-size: calc(0.92rem * var(--ew-text-scale, 1));
       }
 
       /* Tier 2A: Dialogue & Narration Typography */
@@ -7532,14 +8460,14 @@ if (typeof window !== "undefined" && !window.__ewRpgDialogueV2) {
         box-shadow: none !important;
         font-size: calc(1.14rem * var(--ew-text-scale, 1)) !important;
         line-height: 1.58 !important;
-        color: #a8a29e !important;
-        font-style: italic;
+        color: #f4e6c8 !important;
+        font-style: normal;
         max-width: 100% !important;
         overflow-wrap: break-word !important;
         word-wrap: break-word !important;
       }
       #story-drawer:not(.ew-has-venue) #latest-exchange .ew-dm-quote {
-        color: #faf5e8 !important;
+        color: #fffbeb !important;
         font-style: normal !important;
         font-weight: 500;
       }
@@ -7548,7 +8476,7 @@ if (typeof window !== "undefined" && !window.__ewRpgDialogueV2) {
         margin-top: 6px !important;
         padding-top: 0 !important;
         border-top: none !important;
-        opacity: 0.72;
+        opacity: 0.82;
       }
       #story-drawer:not(.ew-has-venue) .dm-voice-bar:hover {
         opacity: 1;
@@ -7557,15 +8485,19 @@ if (typeof window !== "undefined" && !window.__ewRpgDialogueV2) {
         padding: 3px 10px !important;
         font-size: 12.5px !important;
         border-radius: 999px !important;
+        background: rgba(58, 43, 24, 0.85) !important;
+        border: 1px solid rgba(201, 151, 56, 0.48) !important;
+        color: #fef3c7 !important;
       }
 
-      /* Tier 2B: Unified Horizontal Action Pill Row */
+      /* Tier 2B: Unified Horizontal Action Pill Row (left-aligned) */
       #story-drawer:not(.ew-has-venue) .ew-right-col {
         display: flex !important;
         flex-direction: row !important;
         flex-wrap: wrap !important;
         align-items: center !important;
-        gap: 7px !important;
+        justify-content: flex-start !important;
+        gap: 8px !important;
         width: 100% !important;
         max-width: none !important;
         margin: 2px 0 0 !important;
@@ -7586,94 +8518,52 @@ if (typeof window !== "undefined" && !window.__ewRpgDialogueV2) {
         gap: 6px !important;
         width: auto !important;
         margin: 0 !important;
-        padding: 6px 12px !important;
-        border-radius: 999px !important;
-        background: rgba(30, 32, 38, 0.92) !important;
-        border: 1px solid rgba(148, 163, 184, 0.28) !important;
-        color: #f1f5f9 !important;
-        font-size: 0.82rem !important;
-        font-weight: 600 !important;
+        padding: 6px 14px !important;
+        border-radius: 8px !important;
+        background: linear-gradient(180deg, #43311c 0%, #2d2012 100%) !important;
+        border: 1px solid #b98b34 !important;
+        color: #fef3c7 !important;
+        font-size: 0.86rem !important;
+        font-weight: 700 !important;
         line-height: 1.2 !important;
         cursor: pointer !important;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(254, 243, 199, 0.12) !important;
         transition: border-color 0.14s ease, background 0.14s ease, transform 0.1s ease !important;
       }
       #story-drawer:not(.ew-has-venue) .ew-pill-btn:hover,
       #story-drawer:not(.ew-has-venue) #quick-actions .qa-btn:hover,
       #story-drawer:not(.ew-has-venue) #roll-choices .qa-btn:hover {
-        background: rgba(51, 55, 66, 0.98) !important;
-        border-color: rgba(250, 204, 21, 0.65) !important;
-        color: #fefce8 !important;
+        background: linear-gradient(180deg, #5a4122 0%, #3d2c17 100%) !important;
+        border-color: #facc15 !important;
+        color: #fffbeb !important;
       }
       #story-drawer:not(.ew-has-venue) .ew-pill-primary {
-        background: rgba(120, 82, 16, 0.34) !important;
-        border-color: rgba(250, 204, 21, 0.65) !important;
+        background: linear-gradient(180deg, #5e4420 0%, #3b2a14 100%) !important;
+        border-color: #d4a752 !important;
         color: #fef08a !important;
       }
       #story-drawer:not(.ew-has-venue) .ew-pill-recruit {
-        border-color: rgba(56, 189, 248, 0.45) !important;
-        color: #bae6fd !important;
+        background: linear-gradient(180deg, #243b47 0%, #172730 100%) !important;
+        border-color: rgba(125, 211, 252, 0.55) !important;
+        color: #e0f2fe !important;
       }
       .ew-pill-tag {
         font-size: 0.84rem;
-        opacity: 0.85;
-        padding-left: 5px;
-        border-left: 1px solid rgba(148, 163, 184, 0.3);
+        opacity: 0.88;
+        padding-left: 6px;
+        border-left: 1px solid rgba(212, 167, 82, 0.35);
       }
 
-      /* Leads Dropdown Pop-Up Pill */
-      .ew-leads-drop {
-        position: relative;
-        display: inline-block;
-      }
-      .ew-leads-drop > summary {
-        list-style: none;
-      }
-      .ew-leads-drop > summary::-webkit-details-marker {
-        display: none;
-      }
-      .ew-leads-menu {
-        position: absolute;
-        bottom: calc(100% + 6px);
-        left: 0;
-        z-index: 1200;
-        min-width: 240px;
-        max-width: 340px;
-        padding: 6px;
-        border-radius: 10px;
-        background: #141519;
-        border: 1px solid rgba(250, 204, 21, 0.4);
-        box-shadow: 0 12px 30px rgba(0, 0, 0, 0.72);
-        display: flex;
-        flex-direction: column;
-        gap: 4px;
-      }
-      .ew-lead-item {
-        width: 100%;
-        text-align: left;
-        padding: 7px 10px;
-        border-radius: 6px;
-        border: 1px solid transparent;
-        background: rgba(30, 32, 40, 0.75);
-        color: #e2e8f0;
-        font-size: calc(0.95rem * var(--ew-text-scale, 1));
-        font-weight: 500;
-        cursor: pointer;
-      }
-      .ew-lead-item:hover {
-        background: rgba(51, 55, 68, 0.95);
-        border-color: rgba(250, 204, 21, 0.45);
-        color: #fef08a;
-      }
-
-      /* Tier 3: Slim Full-Width Single-Line Action Input */
+      /* Tier 3: Slim Full-Width Single-Line Action Input / Footer */
       #story-drawer:not(.ew-has-venue) .ew-composer-wrap {
         display: flex !important;
         align-items: center !important;
+        justify-content: flex-end !important;
         width: 100% !important;
         gap: 8px !important;
-        margin-top: 2px !important;
-        padding-top: 8px !important;
-        border-top: 1px solid rgba(255, 255, 255, 0.08) !important;
+        margin-top: 4px !important;
+        padding-top: 10px !important;
+        border-top: 1px solid rgba(201, 151, 56, 0.28) !important;
         box-sizing: border-box !important;
       }
       #story-drawer:not(.ew-has-venue) #action-input {
@@ -7687,15 +8577,19 @@ if (typeof window !== "undefined" && !window.__ewRpgDialogueV2) {
         border-radius: 8px !important;
         font-size: 1rem !important;
         line-height: 1.35 !important;
-        background: rgba(20, 21, 26, 0.9) !important;
-        border: 1px solid rgba(148, 163, 184, 0.22) !important;
+        background: rgba(15, 11, 8, 0.72) !important;
+        border: 1px solid rgba(201, 151, 56, 0.35) !important;
+        color: #fef3c7 !important;
         resize: none !important;
         overflow: hidden !important;
         white-space: nowrap !important;
         box-sizing: border-box !important;
       }
+      #story-drawer:not(.ew-has-venue) #action-input::placeholder {
+        color: rgba(214, 197, 163, 0.55) !important;
+      }
       #story-drawer:not(.ew-has-venue) #action-input:focus {
-        border-color: rgba(250, 204, 21, 0.55) !important;
+        border-color: #d4a752 !important;
         outline: none !important;
       }
       #story-drawer:not(.ew-has-venue) #btn-send {
@@ -7796,11 +8690,12 @@ if (typeof window !== "undefined" && !window.__ewEasyCloseBound) {
         min-width: 72px !important;
         padding: 0 12px !important;
         border-radius: 999px !important;
-        background: rgba(30, 32, 40, 0.92) !important;
-        border: 1px solid rgba(148, 163, 184, 0.35) !important;
-        color: #e2e8f0 !important;
+        background: linear-gradient(180deg, #43311c 0%, #2b1f11 100%) !important;
+        border: 1px solid #c99738 !important;
+        color: #fef3c7 !important;
         font-size: 0.78rem !important;
         font-weight: 700 !important;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(254, 243, 199, 0.14) !important;
         display: inline-flex !important;
         align-items: center !important;
         justify-content: center !important;
@@ -7810,28 +8705,29 @@ if (typeof window !== "undefined" && !window.__ewEasyCloseBound) {
         transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease !important;
       }
       #ew-strip-close:hover {
-        background: rgba(127, 29, 29, 0.85) !important;
-        border-color: #f87171 !important;
-        color: #fff !important;
+        background: linear-gradient(180deg, #5a4122 0%, #3d2c17 100%) !important;
+        border-color: #facc15 !important;
+        color: #fffbeb !important;
       }
       #ew-composer-close {
         flex: 0 0 auto !important;
         height: 38px !important;
         min-height: 38px !important;
-        padding: 0 16px !important;
+        padding: 0 18px !important;
         border-radius: 8px !important;
-        background: rgba(30, 32, 40, 0.92) !important;
-        border: 1px solid rgba(148, 163, 184, 0.32) !important;
-        color: #cbd5e1 !important;
+        background: linear-gradient(180deg, #43311c 0%, #2b1f11 100%) !important;
+        border: 1px solid #c99738 !important;
+        color: #fef3c7 !important;
         font-size: 0.86rem !important;
         font-weight: 700 !important;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(254, 243, 199, 0.14) !important;
         cursor: pointer !important;
         transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease !important;
       }
       #ew-composer-close:hover {
-        background: rgba(51, 55, 68, 0.98) !important;
-        border-color: rgba(250, 204, 21, 0.55) !important;
-        color: #fefce8 !important;
+        background: linear-gradient(180deg, #5a4122 0%, #3d2c17 100%) !important;
+        border-color: #facc15 !important;
+        color: #fffbeb !important;
       }
     `;
     document.head.appendChild(st);
@@ -7941,78 +8837,102 @@ if (typeof window !== "undefined" && !window.__ewDialoguePolishV3) {
     const st = document.createElement("style");
     st.id = "ew-dialogue-polish-v3-style";
     st.textContent = `
-      /* Hide redundant top-right Close when bottom composer Close is visible */
-      #story-drawer:not(.ew-has-venue) #ew-strip-close {
+      /* Hide redundant top-right Close when bottom composer Close is visible (except compact strip) */
+      #story-drawer:not(.ew-has-venue):not(.ew-compact-strip) #ew-strip-close {
         display: none !important;
       }
 
-      /* Tighter, grounded card layout */
+      /* Grounded parchment card layout */
       #story-drawer:not(.ew-has-venue) {
-        padding: 14px 20px 14px !important;
+        padding: 18px 24px 16px !important;
       }
       #story-drawer:not(.ew-has-venue) .drawer-body {
         gap: 10px !important;
       }
 
-      /* Upright warm ivory for plain narration; italic muted only for stage directions beside quotes */
+      /* Upright warm parchment cream for plain narration; italic tan only for stage directions beside quotes */
       #story-drawer:not(.ew-has-venue) #latest-exchange .log-card.dm {
-        color: #ede8dc !important;
+        color: #f4e6c8 !important;
         font-style: normal !important;
         font-size: calc(1.14rem * var(--ew-text-scale, 1)) !important;
         line-height: 1.58 !important;
       }
       #story-drawer:not(.ew-has-venue) #latest-exchange .log-card.dm.has-quote {
-        color: #a8a29e !important;
+        color: #d6c5a3 !important;
         font-style: italic !important;
       }
 
-      /* Collapse empty gap above action row */
+      /* Nested panels in recessed warm leather */
+      #story-drawer:not(.ew-has-venue) .panel-box {
+        background: rgba(12, 9, 6, 0.45) !important;
+        border: 1px solid rgba(201, 151, 56, 0.30) !important;
+        border-radius: 9px !important;
+        padding: 10px 12px !important;
+      }
+
+      /* Collapse empty gap above action row & keep left-aligned */
       #story-drawer:not(.ew-has-venue) .ew-right-col {
         margin-top: 0 !important;
         gap: 8px !important;
+        justify-content: flex-start !important;
       }
       #story-drawer:not(.ew-has-venue) .ew-right-col:empty {
         display: none !important;
       }
 
-      /* Match all action buttons to Send / Close (8px radius, 40px height) */
+      /* Embossed warm bronze action buttons (8px radius, 40px height) */
       #story-drawer:not(.ew-has-venue) .ew-pill-btn,
       #story-drawer:not(.ew-has-venue) #quick-actions .qa-btn,
       #story-drawer:not(.ew-has-venue) #roll-choices .qa-btn,
-      #story-drawer:not(.ew-has-venue) .ew-take-btn {
+      #story-drawer:not(.ew-has-venue) .ew-take-btn:not(.ew-take-primary):not(.ew-leave-btn) {
         height: 40px !important;
         min-height: 40px !important;
         padding: 0 15px !important;
         border-radius: 8px !important;
         font-size: calc(0.96rem * var(--ew-text-scale, 1)) !important;
         font-weight: 700 !important;
-        background: rgba(30, 32, 40, 0.94) !important;
-        border: 1px solid rgba(148, 163, 184, 0.32) !important;
-        color: #e2e8f0 !important;
+        background: linear-gradient(180deg, #43311c 0%, #2d2012 100%) !important;
+        border: 1px solid #b98b34 !important;
+        color: #fef3c7 !important;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(254, 243, 199, 0.12) !important;
+      }
+      #story-drawer:not(.ew-has-venue) .ew-take-btn.ew-take-primary,
+      #story-drawer:not(.ew-has-venue) .ew-take-btn.ew-leave-btn {
+        height: 36px !important;
+        min-height: 36px !important;
+        padding: 0 14px !important;
+        border-radius: 7px !important;
+        font-size: calc(0.9rem * var(--ew-text-scale, 1)) !important;
+        font-weight: 700 !important;
       }
       #story-drawer:not(.ew-has-venue) .ew-pill-btn:hover,
       #story-drawer:not(.ew-has-venue) #quick-actions .qa-btn:hover,
       #story-drawer:not(.ew-has-venue) #roll-choices .qa-btn:hover,
       #story-drawer:not(.ew-has-venue) .ew-take-btn:hover {
-        background: rgba(51, 55, 68, 0.98) !important;
-        border-color: rgba(250, 204, 21, 0.65) !important;
-        color: #fefce8 !important;
+        background: linear-gradient(180deg, #5a4122 0%, #3d2c17 100%) !important;
+        border-color: #facc15 !important;
+        color: #fffbeb !important;
       }
       #story-drawer:not(.ew-has-venue) .ew-pill-primary {
-        background: rgba(120, 82, 16, 0.38) !important;
-        border-color: rgba(250, 204, 21, 0.62) !important;
-        color: #fde68a !important;
+        background: linear-gradient(180deg, #5e4420 0%, #3b2a14 100%) !important;
+        border-color: #d4a752 !important;
+        color: #fef08a !important;
       }
       #story-drawer:not(.ew-has-venue) .ew-pill-primary:hover {
-        background: rgba(161, 98, 7, 0.55) !important;
+        background: linear-gradient(180deg, #735327 0%, #4d371a 100%) !important;
         border-color: #facc15 !important;
-        color: #fefce8 !important;
+        color: #fffbeb !important;
+      }
+      #story-drawer:not(.ew-has-venue) .ew-pill-recruit {
+        background: linear-gradient(180deg, #243b47 0%, #172730 100%) !important;
+        border-color: rgba(125, 211, 252, 0.55) !important;
+        color: #e0f2fe !important;
       }
 
       /* Keep Send button crisp gold-accented when enabled */
       #story-drawer:not(.ew-has-venue) #btn-send:not(:disabled) {
-        background: rgba(120, 82, 16, 0.45) !important;
-        border-color: rgba(250, 204, 21, 0.65) !important;
+        background: linear-gradient(180deg, #5e4420 0%, #3b2a14 100%) !important;
+        border-color: #d4a752 !important;
         color: #fef08a !important;
       }
     `;
@@ -8332,6 +9252,8 @@ window.addEventListener("elderwild-comp-levelup", (ev) => {
       const hasSearch = (store.quickActions || []).some((a) => /search/i.test(String(a?.label || "")));
       if (!hasLoot && !hasSearch && store._areaSearchedThisFight) {
         finishPostBattleCleanup();
+      } else if (!hasLoot && !hasSearch) {
+        closeDrawerIfEmpty();
       }
     }, 120);
   });
@@ -8569,7 +9491,7 @@ if (typeof document !== "undefined" && !window.__ewCombatHotbarWired) {
       const sp = SPELL_BY_ID[sid];
       const tgtHint = sp.target === "ally" ? "yourself or an ally" : (sp.target === "hex" ? "a hex" : "an enemy");
       const moveHint = sp.target === "hex"
-        ? `or press ${getSettings().moveScheme === "wasd" ? "WASD" : "Q/E/A/D/Z/C"} to move (Esc to cancel).`
+        ? `or press ${getSettings().moveScheme === "wasd" ? "WASD/Arrows" : "Q/E/A/D/Z/C"} to move (Esc to cancel).`
         : "or move to an adjacent hex (Esc to cancel).";
       setTicker(`${sp.icon} ${sp.name} armed — click ${tgtHint} within 5 hexes, ${moveHint}`);
     }
@@ -8584,6 +9506,217 @@ if (typeof document !== "undefined" && !window.__ewCombatHotbarWired) {
   });
 }
 // === END COMBAT SPELL HOTBAR HANDLERS ===
+
+// === BEGIN SWORD MASTERY LOADOUT & COMBAT HOTBAR HANDLERS ===
+if (typeof document !== "undefined" && !window.__ewSwordMasteryWired) {
+  window.__ewSwordMasteryWired = true;
+  document.addEventListener("click", (ev) => {
+    const learnBtn = ev.target?.closest?.("[data-sword-learn]");
+    if (!learnBtn) return;
+    const tid = learnBtn.getAttribute("data-sword-learn");
+    const style = learnBtn.getAttribute("data-sword-style") || getEquippedWeaponType(store.character);
+    if (learnSwordTech(tid, store.character, style)) {
+      const d = SWORD_TECH_BY_ID[tid];
+      if ($("slot-feedback")) $("slot-feedback").textContent = `Learned ${d ? d.name : tid}!`;
+      if (typeof playHealChime === "function") playHealChime();
+      syncUI();
+    }
+  });
+  document.addEventListener("change", (ev) => {
+    const sel = ev.target?.closest?.("[data-sword-prep-slot]");
+    if (!sel || combat.active) return;
+    const slotIdx = Number(sel.getAttribute("data-sword-prep-slot"));
+    const style = sel.getAttribute("data-sword-style") || getEquippedWeaponType(store.character);
+    setPreparedSwordTech(slotIdx, sel.value || "", store.character, style);
+    if ($("slot-feedback")) {
+      const d = SWORD_TECH_BY_ID[sel.value];
+      $("slot-feedback").textContent = d ? `Prepared ${d.name} in Slot ${slotIdx + 1}.` : `Cleared Sword Slot ${slotIdx + 1}.`;
+    }
+    syncUI();
+  });
+  window.addEventListener("elderwild-sword-tech-ready", (ev) => {
+    const lbl = ev?.detail?.label || "Sword";
+    flashNotice(`⚔️ ${lbl} Skill milestone reached! Open Loadout to learn a new technique.`, 4200);
+    setTicker(`⚔️ New ${lbl} Technique ready to learn in Loadout!`);
+  });
+
+  const armSwordTechById = async (tid) => {
+    if (!combat.active || combat.turnBusy) return;
+    if (!hasMeleeWeaponEquipped(store.character)) return;
+    const tech = SWORD_TECH_BY_ID[tid];
+    if (!tech) return;
+    const cdLeft = Number(combat.swordCooldowns?.[tid]) || 0;
+    if (cdLeft > 0) {
+      setTicker(`${tech.name} is on cooldown (${cdLeft} round${cdLeft > 1 ? "s" : ""} left).`);
+      return;
+    }
+    combat.armedSpell = null;
+    combat.armedBowTech = null;
+    combat.armedDaggerTech = null;
+    if (tech.target === "party" || tech.target === "self_aoe" || tech.target === "self") {
+      await executeSwordTech(tid, viewState.player?.x ?? 0, viewState.player?.y ?? 0, hooks);
+      syncUI();
+      return;
+    }
+    if (combat.armedSwordTech === tid) {
+      combat.armedSwordTech = null;
+      setTicker(`${tech.name} targeting canceled.`);
+    } else {
+      combat.armedSwordTech = tid;
+      const moveHint = tech.target === "hex"
+        ? "click an open hex within 3 hexes to sprint (Esc to cancel)."
+        : "click an adjacent enemy, or click an open hex to move (Esc to cancel).";
+      setTicker(`${tech.icon} ${tech.name} armed — ${moveHint}`);
+    }
+    syncUI();
+  };
+
+  window._armCombatSwordTechById = armSwordTechById;
+  document.addEventListener("click", (ev) => {
+    const btn = ev.target?.closest?.("[data-combat-sword]");
+    if (!btn) return;
+    void armSwordTechById(btn.getAttribute("data-combat-sword"));
+  });
+}
+// === END SWORD MASTERY LOADOUT & COMBAT HOTBAR HANDLERS ===
+
+// === BEGIN BOW & CROSSBOW MASTERY LOADOUT & COMBAT HOTBAR HANDLERS ===
+if (typeof document !== "undefined" && !window.__ewBowMasteryWired) {
+  window.__ewBowMasteryWired = true;
+  document.addEventListener("click", (ev) => {
+    const learnBtn = ev.target?.closest?.("[data-bow-learn]");
+    if (!learnBtn) return;
+    const tid = learnBtn.getAttribute("data-bow-learn");
+    if (learnBowTech(tid, store.character)) {
+      const d = BOW_TECH_BY_ID[tid];
+      if ($("slot-feedback")) $("slot-feedback").textContent = `Learned ${d ? d.name : tid}!`;
+      if (typeof playHealChime === "function") playHealChime();
+      syncUI();
+    }
+  });
+  document.addEventListener("change", (ev) => {
+    const sel = ev.target?.closest?.("[data-bow-prep-slot]");
+    if (!sel || combat.active) return;
+    const slotIdx = Number(sel.getAttribute("data-bow-prep-slot"));
+    setPreparedBowTech(slotIdx, sel.value || "", store.character);
+    if ($("slot-feedback")) {
+      const d = BOW_TECH_BY_ID[sel.value];
+      $("slot-feedback").textContent = d ? `Prepared ${d.name} in Slot ${slotIdx + 1}.` : `Cleared Bow Slot ${slotIdx + 1}.`;
+    }
+    syncUI();
+  });
+  window.addEventListener("elderwild-bow-tech-ready", () => {
+    flashNotice("🏹 Bow Skill milestone reached! Open Loadout to learn a new technique.", 4200);
+    setTicker("🏹 New Bow Technique ready to learn in Loadout!");
+  });
+
+  const armBowTechById = async (tid) => {
+    if (!combat.active || combat.turnBusy) return;
+    if (!hasBowEquipped(store.character)) return;
+    const tech = BOW_TECH_BY_ID[tid];
+    if (!tech) return;
+    const cdLeft = Number(combat.bowCooldowns?.[tid]) || 0;
+    if (cdLeft > 0) {
+      setTicker(`${tech.name} is on cooldown (${cdLeft} round${cdLeft > 1 ? "s" : ""} left).`);
+      return;
+    }
+    combat.armedSpell = null;
+    combat.armedSwordTech = null;
+    if (combat.armedBowTech === tid) {
+      combat.armedBowTech = null;
+      setTicker(`${tech.name} targeting canceled.`);
+    } else {
+      combat.armedBowTech = tid;
+      const moveHint = tech.target === "hex"
+        ? "click an open hex within 2 hexes to backstep (Esc to cancel)."
+        : tech.target === "aoe"
+          ? "click a target hex in range to rain arrows/bolts on it and adjacent foes (Esc to cancel)."
+          : "click an enemy in range, or click an adjacent open hex to move (Esc to cancel).";
+      setTicker(`${tech.icon} ${tech.name} armed — ${moveHint}`);
+    }
+    syncUI();
+  };
+
+  window._armCombatBowTechById = armBowTechById;
+  document.addEventListener("click", (ev) => {
+    const btn = ev.target?.closest?.("[data-combat-bow]");
+    if (!btn) return;
+    void armBowTechById(btn.getAttribute("data-combat-bow"));
+  });
+}
+// === END BOW & CROSSBOW MASTERY LOADOUT & COMBAT HOTBAR HANDLERS ===
+
+// === BEGIN DAGGER & SKIRMISHER MASTERY LOADOUT & COMBAT HOTBAR HANDLERS ===
+if (typeof document !== "undefined" && !window.__ewDaggerMasteryWired) {
+  window.__ewDaggerMasteryWired = true;
+  document.addEventListener("click", (ev) => {
+    const learnBtn = ev.target?.closest?.("[data-dagger-learn]");
+    if (!learnBtn) return;
+    const tid = learnBtn.getAttribute("data-dagger-learn");
+    if (learnDaggerTech(tid, store.character)) {
+      const d = DAGGER_TECH_BY_ID[tid];
+      if ($("slot-feedback")) $("slot-feedback").textContent = `Learned ${d ? d.name : tid}!`;
+      if (typeof playHealChime === "function") playHealChime();
+      syncUI();
+    }
+  });
+  document.addEventListener("change", (ev) => {
+    const sel = ev.target?.closest?.("[data-dagger-prep-slot]");
+    if (!sel || combat.active) return;
+    const slotIdx = Number(sel.getAttribute("data-dagger-prep-slot"));
+    setPreparedDaggerTech(slotIdx, sel.value || "", store.character);
+    if ($("slot-feedback")) {
+      const d = DAGGER_TECH_BY_ID[sel.value];
+      $("slot-feedback").textContent = d ? `Prepared ${d.name} in Slot ${slotIdx + 1}.` : `Cleared Dagger Slot ${slotIdx + 1}.`;
+    }
+    syncUI();
+  });
+  window.addEventListener("elderwild-dagger-tech-ready", () => {
+    flashNotice("🗡️ Dagger Skill milestone reached! Open Loadout to learn a new technique.", 4200);
+    setTicker("🗡️ New Dagger Technique ready to learn in Loadout!");
+  });
+
+  const armDaggerTechById = async (tid) => {
+    if (!combat.active || combat.turnBusy) return;
+    if (!hasDaggerEquipped(store.character)) return;
+    const tech = DAGGER_TECH_BY_ID[tid];
+    if (!tech) return;
+    const cdLeft = Number(combat.daggerCooldowns?.[tid]) || 0;
+    if (cdLeft > 0) {
+      setTicker(`${tech.name} is on cooldown (${cdLeft} round${cdLeft > 1 ? "s" : ""} left).`);
+      return;
+    }
+    combat.armedSpell = null;
+    combat.armedSwordTech = null;
+    combat.armedBowTech = null;
+    if (tech.target === "self") {
+      await executeDaggerTech(tid, viewState.player?.x ?? 0, viewState.player?.y ?? 0, hooks);
+      syncUI();
+      return;
+    }
+    if (combat.armedDaggerTech === tid) {
+      combat.armedDaggerTech = null;
+      setTicker(`${tech.name} targeting canceled.`);
+    } else {
+      combat.armedDaggerTech = tid;
+      const moveHint = tech.target === "hex"
+        ? "click an open hex within 3 hexes to shadowstep (Esc to cancel)."
+        : tech.id === "throwing_knives"
+          ? "click an enemy within 3 hexes to throw (Esc to cancel)."
+          : "click an adjacent enemy, or click an open hex to move (Esc to cancel).";
+      setTicker(`${tech.icon} ${tech.name} armed — ${moveHint}`);
+    }
+    syncUI();
+  };
+
+  window._armCombatDaggerTechById = armDaggerTechById;
+  document.addEventListener("click", (ev) => {
+    const btn = ev.target?.closest?.("[data-combat-dagger]");
+    if (!btn) return;
+    void armDaggerTechById(btn.getAttribute("data-combat-dagger"));
+  });
+}
+// === END DAGGER & SKIRMISHER MASTERY LOADOUT & COMBAT HOTBAR HANDLERS ===
 
 // === BEGIN COMPANION CONTEXT MENU ===
 if (typeof document !== "undefined" && !window.__ewAllyCtxMenuWired) {

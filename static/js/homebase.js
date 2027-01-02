@@ -16,6 +16,7 @@ import {
   useCampSupplySlot, sellPackItem, sellAllVendorItems, shopUI
 } from "./economy.js";
 import { playHealChime, playCoinClink } from "./audio.js";
+import { advanceTimeToDawn } from "./weather.js";
 
 export const HOME_BASE_RELOCATE_COST_COPPER = 1500; // 15.00 GP wagon train
 
@@ -687,6 +688,7 @@ export function restAtHomeBase() {
   const garrisonNote = hb.garrison.length ? ` ${hb.garrison.length} garrisoned companion${hb.garrison.length === 1 ? "" : "s"} rested (+5 Loyalty).` : "";
   homeBaseUI.msg = `Full rest at ${hb.name}! HP & Armor Soak restored, poison cured.${wardNote}${garrisonNote}`;
   homeBaseUI.err = false;
+  advanceTimeToDawn();
   _safeHealChime();
   saveState();
   return { ok: true, msg: homeBaseUI.msg };

@@ -1,7 +1,7 @@
 // ============================================================================
 // Elderwild XP HUD, Find-Exit Declutter, XP Visual/Audio Feedback & Drag-Merge
 // ============================================================================
-import { store, saveState, awardXP, getXpProgress, spendStatPoint, chooseMilestonePerk, MILESTONE_PERKS, ensureProgressionFields, parseStackItem, formatStackItem, addItemToBackpack } from "./state.js";
+import { store, saveState, awardXP, getXpProgress, spendStatPoint, chooseMilestonePerk, MILESTONE_PERKS, ensureProgressionFields, parseStackItem, formatStackItem, addItemToBackpack, canHandsCoexist, equipHandItemSafely } from "./state.js";
 import { viewState, flashNotice } from "./world.js";
 import { combat } from "./combat.js";
 
@@ -691,13 +691,24 @@ function initBackpackDragMerge() {
       }
       const prev = sl[targetKey] || "";
       if (src.kind === "pack") {
-        const parsed = typeof parseStackItem === "function" ? parseStackItem(srcItem) : { base: srcItem, count: 1 };
-        sl[targetKey] = parsed.base || srcItem;
-        if (parsed.count > 1 && typeof formatStackItem === "function") {
-          sl.backpack[src.idx] = formatStackItem(parsed.base, parsed.count - 1);
-          if (prev && typeof addItemToBackpack === "function") addItemToBackpack(prev, 1);
+        if (targetKey === "leftHand" || targetKey === "rightHand") {
+          const res = equipHandItemSafely(store.character, targetKey, srcItem, src.idx);
+          if (!res.ok) {
+            showSlotMsg(res.reason || `Cannot equip "${srcItem}" in ${EQUIP_SLOT_LABELS[targetKey] || targetKey}.`);
+            return;
+          }
+          if (res.unequipped && res.unequipped.length > 1) {
+            showSlotMsg(`Equipped ${srcItem} (moved ${res.unequipped.join(" & ")} to bag).`);
+          }
         } else {
-          sl.backpack[src.idx] = prev;
+          const parsed = typeof parseStackItem === "function" ? parseStackItem(srcItem) : { base: srcItem, count: 1 };
+          sl[targetKey] = parsed.base || srcItem;
+          if (parsed.count > 1 && typeof formatStackItem === "function") {
+            sl.backpack[src.idx] = formatStackItem(parsed.base, parsed.count - 1);
+            if (prev && typeof addItemToBackpack === "function") addItemToBackpack(prev, 1);
+          } else {
+            sl.backpack[src.idx] = prev;
+          }
         }
       } else {
         if (prev && !canFitEquipSlot(prev, src.key)) {
@@ -719,6 +730,13 @@ function initBackpackDragMerge() {
       if (destItem && !canFitEquipSlot(destItem, src.key)) {
         showSlotMsg(`Pack slot ${toIdx + 1} holds "${destItem}", which cannot go in ${EQUIP_SLOT_LABELS[src.key] || src.key}.`);
         return;
+      }
+      if (destItem && (src.key === "leftHand" || src.key === "rightHand")) {
+        const otherKey = src.key === "leftHand" ? "rightHand" : "leftHand";
+        if (sl[otherKey] && !canHandsCoexist(destItem, sl[otherKey])) {
+          showSlotMsg(`Cannot pair "${destItem}" with "${sl[otherKey]}" — unequip one first.`);
+          return;
+        }
       }
       sl.backpack[toIdx] = srcItem;
       sl[src.key] = destItem;

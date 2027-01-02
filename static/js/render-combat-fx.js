@@ -17,7 +17,30 @@ export const SUPPORTED_COMBAT_FX_STYLES = [
   "hex_wall",
   "arrow",
   "melee",
-  "beast_claw"
+  "beast_claw",
+  "sword_rush",
+  "sword_whirlwind",
+  "sword_rend",
+  "sword_execute",
+  "sword_crush",
+  "sword_stun",
+  "sword_hamstring",
+  "sword_battle_cry",
+  "sword_iron_guard",
+  "sword_sunder",
+  "sword_flurry",
+  "bow_aimed",
+  "bow_backstep",
+  "bow_pin",
+  "bow_volley",
+  "bow_pierce",
+  "bow_poison",
+  "dagger_shadowstep",
+  "dagger_backstab",
+  "dagger_throw",
+  "dagger_smoke",
+  "dagger_envenom",
+  "dagger_eviscerate"
 ];
 
 const SUPPORTED_FX_SET = new Set(SUPPORTED_COMBAT_FX_STYLES);
@@ -1351,6 +1374,734 @@ function drawBeastClawFX(ctx, fx, fx1, fy1, fx2, fy2, now, detailR) {
 }
 
 // ============================================================================
+// Sword Mastery Technique VFX (Rush, Whirlwind, Rend, Execute, Crush, Stun, Hamstring, Battle Cry)
+// ============================================================================
+function drawSwordTechFX(ctx, style, fx, fx1, fy1, fx2, fy2, now, detailR = 26) {
+  const { phase, flightT, impactT } = getCombatFxAnimState(fx, now);
+  const fade = phase === "flight" ? 1 : Math.max(0, 1 - Math.pow(impactT, 1.35));
+  const rnd = makeRng(fx.fxSeed || 77);
+  const dx = fx2 - fx1, dy = fy2 - fy1;
+  const ang = Math.hypot(dx, dy) > 1 ? Math.atan2(dy, dx) : -0.35;
+
+  ctx.save();
+  if (style === "sword_rush") {
+    const t = phase === "flight" ? flightT : 1;
+    const ex = fx1 + dx * t;
+    const ey = fy1 + dy * t;
+    for (let i = -1; i <= 1; i++) {
+      const off = i * 7;
+      const nx = -Math.sin(ang) * off, ny = Math.cos(ang) * off;
+      ctx.globalAlpha = fade * (i === 0 ? 0.92 : 0.56);
+      ctx.strokeStyle = i === 0 ? "#fef08a" : "#fde68a";
+      ctx.lineWidth = i === 0 ? 3.8 : 2.1;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(fx1 + nx, fy1 + ny);
+      ctx.lineTo(ex + nx, ey + ny);
+      ctx.stroke();
+    }
+    if (phase === "impact") {
+      ctx.globalAlpha = fade * 0.65;
+      ctx.strokeStyle = "#facc15";
+      ctx.lineWidth = 2.2 * fade;
+      ctx.beginPath();
+      ctx.arc(fx2, fy2, detailR * (0.45 + impactT * 0.72), 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  } else if (style === "sword_whirlwind") {
+    const prog = phase === "flight" ? flightT : 1;
+    const r = detailR * (1.28 + 0.18 * impactT);
+    const spin = prog * Math.PI * 2.2;
+    ctx.translate(fx1, fy1);
+    for (let k = 0; k < 2; k++) {
+      const a0 = spin + k * Math.PI;
+      ctx.globalAlpha = fade * (k === 0 ? 0.92 : 0.72);
+      ctx.strokeStyle = k === 0 ? "#f8fafc" : "#cbd5e1";
+      ctx.lineWidth = (k === 0 ? 6.5 : 4.2) * Math.max(0.25, fade);
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.arc(0, 0, r, a0 - 1.35, a0);
+      ctx.stroke();
+    }
+    for (let s = 0; s < 8; s++) {
+      const sa = rnd() * Math.PI * 2;
+      const sd = r * (0.75 + impactT * 0.4);
+      ctx.globalAlpha = fade * 0.85;
+      ctx.fillStyle = s % 2 === 0 ? "#fef08a" : "#ffffff";
+      ctx.beginPath();
+      ctx.arc(Math.cos(sa) * sd, Math.sin(sa) * sd, Math.max(1, 2.4 * fade), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (style === "sword_rend") {
+    ctx.translate(fx2, fy2);
+    ctx.rotate(ang);
+    for (const off of [-6, 6]) {
+      ctx.globalAlpha = fade * 0.95;
+      ctx.strokeStyle = "#dc2626";
+      ctx.lineWidth = 4.6 * Math.max(0.25, fade);
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(-detailR * 0.72, off - 8);
+      ctx.lineTo(detailR * 0.72, off + 8);
+      ctx.stroke();
+      ctx.strokeStyle = "#fecaca";
+      ctx.lineWidth = 1.8 * Math.max(0.25, fade);
+      ctx.stroke();
+    }
+    if (phase === "impact" && fx.isHit !== false) {
+      for (let i = 0; i < 6; i++) {
+        const a = rnd() * Math.PI * 2;
+        const d = impactT * (8 + rnd() * 18);
+        ctx.globalAlpha = fade * 0.9;
+        ctx.fillStyle = "#ef4444";
+        ctx.beginPath();
+        ctx.arc(Math.cos(a) * d, Math.sin(a) * d, Math.max(1, 2.8 * fade), 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  } else if (style === "sword_execute") {
+    ctx.translate(fx2, fy2);
+    const len = detailR * (0.78 + impactT * 0.25);
+    ctx.lineCap = "round";
+    for (const sgn of [-1, 1]) {
+      ctx.globalAlpha = fade * 0.95;
+      ctx.strokeStyle = "#dc2626";
+      ctx.lineWidth = 5.5 * Math.max(0.25, fade);
+      ctx.beginPath();
+      ctx.moveTo(-len, -len * sgn * 0.72);
+      ctx.lineTo(len, len * sgn * 0.72);
+      ctx.stroke();
+      ctx.strokeStyle = "#fef08a";
+      ctx.lineWidth = 2.1 * Math.max(0.25, fade);
+      ctx.stroke();
+    }
+    if (phase === "impact") {
+      ctx.globalAlpha = fade * 0.55;
+      ctx.strokeStyle = "#facc15";
+      ctx.lineWidth = 2.4 * fade;
+      ctx.beginPath();
+      ctx.arc(0, 0, detailR * (0.35 + impactT * 0.95), 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  } else if (style === "sword_crush") {
+    ctx.translate(fx2, fy2);
+    const dropT = phase === "flight" ? flightT : 1;
+    ctx.globalAlpha = fade * 0.92;
+    ctx.strokeStyle = "#fb923c";
+    ctx.lineWidth = 6 * Math.max(0.25, fade);
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(0, -detailR * 1.15 * (1 - dropT * 0.12));
+    ctx.lineTo(0, detailR * 0.45 * dropT);
+    ctx.stroke();
+    ctx.strokeStyle = "#fef3c7";
+    ctx.lineWidth = 2.4 * Math.max(0.25, fade);
+    ctx.stroke();
+    if (phase === "impact") {
+      ctx.globalAlpha = fade * 0.8;
+      ctx.strokeStyle = "#f59e0b";
+      ctx.lineWidth = 3.2 * fade;
+      ctx.beginPath();
+      ctx.arc(0, 2, detailR * (0.3 + impactT * 0.95), 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  } else if (style === "sword_stun") {
+    ctx.translate(fx2, fy2);
+    const flashR = detailR * (phase === "flight" ? 0.5 : 0.4 + impactT * 0.55);
+    ctx.globalAlpha = fade * 0.42;
+    ctx.fillStyle = "#fef08a";
+    ctx.beginPath();
+    ctx.arc(0, 0, flashR, 0, Math.PI * 2);
+    ctx.fill();
+    for (let i = 0; i < 3; i++) {
+      const a = (now * 0.008) + i * ((Math.PI * 2) / 3);
+      const sx = Math.cos(a) * (detailR * 0.62);
+      const sy = Math.sin(a) * (detailR * 0.34) - detailR * 0.38;
+      ctx.globalAlpha = fade * 0.95;
+      ctx.fillStyle = "#facc15";
+      ctx.strokeStyle = "#1c1917";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(sx, sy, Math.max(1.8, 4.2 * fade), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+  } else if (style === "sword_hamstring") {
+    ctx.translate(fx2, fy2 + detailR * 0.28);
+    ctx.globalAlpha = fade * 0.92;
+    ctx.strokeStyle = "#fb923c";
+    ctx.lineWidth = 4.2 * Math.max(0.25, fade);
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.arc(0, 0, detailR * 0.62, Math.PI * 0.12, Math.PI * 0.88);
+    ctx.stroke();
+    ctx.strokeStyle = "#fef3c7";
+    ctx.lineWidth = 1.6 * Math.max(0.25, fade);
+    ctx.stroke();
+  } else if (style === "sword_battle_cry") {
+    ctx.translate(fx1, fy1);
+    const t = phase === "flight" ? flightT * 0.5 : 0.5 + impactT * 0.5;
+    for (let ring = 0; ring < 2; ring++) {
+      const rt = Math.min(1, Math.max(0, t - ring * 0.22));
+      if (rt <= 0) continue;
+      ctx.globalAlpha = fade * (1 - ring * 0.32) * 0.85;
+      ctx.strokeStyle = ring === 0 ? "#facc15" : "#fb923c";
+      ctx.lineWidth = Math.max(1.2, (4.2 - ring) * (1 - rt * 0.4));
+      ctx.beginPath();
+      ctx.arc(0, 0, detailR * (0.45 + rt * 1.9), 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2;
+      const d = detailR * (0.4 + t * 1.55);
+      ctx.globalAlpha = fade * 0.9;
+      ctx.fillStyle = i % 2 === 0 ? "#fef08a" : "#fb923c";
+      ctx.beginPath();
+      ctx.arc(Math.cos(a) * d, Math.sin(a) * d - t * 10, Math.max(1, 2.8 * fade), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (style === "sword_iron_guard") {
+    ctx.translate(fx1, fy1);
+    const t = phase === "flight" ? flightT * 0.5 : 0.5 + impactT * 0.5;
+    for (let ring = 0; ring < 2; ring++) {
+      const rr = detailR * (0.55 + t * (0.55 + ring * 0.35));
+      ctx.globalAlpha = fade * (ring === 0 ? 0.92 : 0.55);
+      ctx.strokeStyle = ring === 0 ? "#93c5fd" : "#3b82f6";
+      ctx.lineWidth = ring === 0 ? 3.2 : 2.0;
+      ctx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a = (Math.PI / 180) * (60 * i - 30);
+        const hx = Math.cos(a) * rr, hy = Math.sin(a) * rr;
+        if (i === 0) ctx.moveTo(hx, hy); else ctx.lineTo(hx, hy);
+      }
+      ctx.closePath();
+      ctx.stroke();
+    }
+    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, detailR * 0.95);
+    g.addColorStop(0, "rgba(191, 219, 254, 0.45)");
+    g.addColorStop(1, "rgba(59, 130, 246, 0)");
+    ctx.globalAlpha = fade;
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(0, 0, detailR * 0.95, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (style === "sword_sunder") {
+    ctx.translate(fx2, fy2);
+    const spread = (phase === "flight" ? flightT * 0.3 : 0.3 + impactT * 0.7) * detailR * 0.5;
+    ctx.globalAlpha = fade * 0.92;
+    ctx.strokeStyle = "#f87171";
+    ctx.lineWidth = Math.max(1.5, 4.8 * fade);
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(0, -detailR * 0.95);
+    ctx.lineTo(0, detailR * 0.95);
+    ctx.stroke();
+    // Split bronze shield halves
+    ctx.strokeStyle = "#fbbf24";
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.arc(-spread * 0.7, 0, detailR * 0.52, Math.PI * 0.55, Math.PI * 1.45);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(spread * 0.7, 0, detailR * 0.52, -Math.PI * 0.45, Math.PI * 0.45);
+    ctx.stroke();
+  } else if (style === "sword_flurry") {
+    ctx.translate(fx2, fy2);
+    ctx.globalCompositeOperation = "lighter";
+    for (let i = 0; i < 3; i++) {
+      const a = -0.75 + i * 0.72;
+      ctx.save();
+      ctx.rotate(a);
+      ctx.globalAlpha = fade * (0.95 - i * 0.15);
+      ctx.strokeStyle = i % 2 === 0 ? "#e0f2fe" : "#38bdf8";
+      ctx.lineWidth = Math.max(1.2, 3.6 * fade);
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.arc(0, 0, detailR * (0.48 + i * 0.14), -0.9, 0.9);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+  ctx.restore();
+}
+
+// ============================================================================
+// 11. Bow & Crossbow Technique VFX (Zero Dotted Lines)
+// ============================================================================
+function drawBowTechFX(ctx, style, fx, fx1, fy1, fx2, fy2, now, detailR = 26) {
+  const st = getCombatFxAnimState(fx, now);
+  const { phase, flightT, impactT } = st;
+  const rnd = makeRng(fx?.fxSeed || 9001);
+  const dx = fx2 - fx1;
+  const dy = fy2 - fy1;
+  const len = Math.hypot(dx, dy) || 1;
+  const ang = Math.atan2(dy, dx);
+  const nx = -dy / len;
+  const ny = dx / len;
+  const isHit = fx?.isHit !== false;
+
+  const drawShaft = (cx, cy, a, shaftLen, color, tipColor, alpha = 1) => {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(a);
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2.4;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(-shaftLen, 0);
+    ctx.lineTo(0, 0);
+    ctx.stroke();
+    // Fletching
+    ctx.strokeStyle = "#f8fafc";
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(-shaftLen, 0);
+    ctx.lineTo(-shaftLen - 5, -3.5);
+    ctx.moveTo(-shaftLen, 0);
+    ctx.lineTo(-shaftLen - 5, 3.5);
+    ctx.stroke();
+    // Broadhead tip
+    ctx.fillStyle = tipColor;
+    ctx.beginPath();
+    ctx.moveTo(5, 0);
+    ctx.lineTo(-4, -3.5);
+    ctx.lineTo(-2, 0);
+    ctx.lineTo(-4, 3.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  };
+
+  ctx.save();
+  if (style === "bow_backstep") {
+    const t = phase === "flight" ? flightT : 1;
+    const fade = phase === "flight" ? 0.92 : Math.max(0, 1 - impactT);
+    const ex = fx1 + dx * t;
+    const ey = fy1 + dy * t;
+    // Emerald wind-dash ribbon
+    for (let r = -1; r <= 1; r++) {
+      ctx.globalAlpha = fade * (r === 0 ? 0.85 : 0.45);
+      ctx.strokeStyle = r === 0 ? "#6ee7b7" : "#10b981";
+      ctx.lineWidth = r === 0 ? 4.2 : 2.1;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(fx1 + nx * r * 6, fy1 + ny * r * 6);
+      ctx.quadraticCurveTo(
+        fx1 + dx * t * 0.5 + nx * (r * 10 - 12),
+        fy1 + dy * t * 0.5 + ny * (r * 10 - 12),
+        ex + nx * r * 4,
+        ey + ny * r * 4
+      );
+      ctx.stroke();
+    }
+    // Breeze ring & leaf puffs at landing
+    const ringR = detailR * (0.28 + (phase === "flight" ? flightT * 0.4 : 0.4 + impactT * 0.85));
+    ctx.globalAlpha = fade * 0.72;
+    ctx.strokeStyle = "#a7f3d0";
+    ctx.lineWidth = 2.0;
+    ctx.beginPath();
+    ctx.arc(ex, ey, ringR, 0, Math.PI * 2);
+    ctx.stroke();
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + now * 0.002;
+      const d = ringR * (0.55 + rnd() * 0.45);
+      ctx.fillStyle = i % 2 === 0 ? "#34d399" : "#d1fae5";
+      ctx.globalAlpha = fade * 0.8;
+      ctx.beginPath();
+      ctx.arc(ex + Math.cos(a) * d, ey + Math.sin(a) * d, Math.max(1.2, 2.8 * fade), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+    return;
+  }
+
+  if (style === "bow_volley") {
+    const count = 6;
+    if (phase === "flight") {
+      for (let i = 0; i < count; i++) {
+        const stagger = i * 0.08;
+        const lt = Math.max(0, Math.min(1, (flightT - stagger) / Math.max(0.2, 1 - stagger * 0.6)));
+        if (lt <= 0) continue;
+        const ox = (rnd() - 0.5) * detailR * 1.3;
+        const oy = (rnd() - 0.5) * detailR * 1.0;
+        const tx = fx2 + ox;
+        const ty = fy2 + oy;
+        const arcH = Math.max(46, Math.hypot(tx - fx1, ty - fy1) * 0.42);
+        const px = fx1 + (tx - fx1) * lt;
+        const py = fy1 + (ty - fy1) * lt - Math.sin(lt * Math.PI) * arcH;
+        const slopeY = (ty - fy1) - Math.cos(lt * Math.PI) * Math.PI * arcH;
+        const a = Math.atan2(slopeY, tx - fx1);
+        drawShaft(px, py, a, 16, "#fde68a", "#34d399", 0.92);
+      }
+    } else {
+      const fade = Math.max(0, 1 - impactT);
+      // Expanding emerald shock ring & rain-burst dust
+      ctx.globalAlpha = fade * 0.78;
+      ctx.strokeStyle = "#34d399";
+      ctx.lineWidth = Math.max(1.2, 3.2 * fade);
+      ctx.beginPath();
+      ctx.arc(fx2, fy2, detailR * (0.45 + impactT * 1.2), 0, Math.PI * 2);
+      ctx.stroke();
+      for (let i = 0; i < count; i++) {
+        const a = (i / count) * Math.PI * 2 + 0.3;
+        const ox = Math.cos(a) * detailR * (0.25 + rnd() * 0.55);
+        const oy = Math.sin(a) * detailR * (0.2 + rnd() * 0.45);
+        drawShaft(fx2 + ox, fy2 + oy, Math.PI * 0.44 + (rnd() - 0.5) * 0.3, 14, "#d97706", "#a7f3d0", fade * 0.9);
+      }
+    }
+    ctx.restore();
+    return;
+  }
+
+  if (style === "bow_aimed") {
+    if (phase === "flight") {
+      // Golden sighting crosshair closing onto target
+      const lockR = detailR * (1.2 - flightT * 0.7);
+      ctx.globalAlpha = 0.72 * Math.min(1, flightT * 1.6);
+      ctx.strokeStyle = "#facc15";
+      ctx.lineWidth = 1.9;
+      ctx.beginPath();
+      ctx.arc(fx2, fy2, lockR, 0, Math.PI * 2);
+      ctx.stroke();
+      for (let i = 0; i < 4; i++) {
+        const a = i * (Math.PI / 2);
+        ctx.beginPath();
+        ctx.moveTo(fx2 + Math.cos(a) * (lockR - 5), fy2 + Math.sin(a) * (lockR - 5));
+        ctx.lineTo(fx2 + Math.cos(a) * (lockR + 5), fy2 + Math.sin(a) * (lockR + 5));
+        ctx.stroke();
+      }
+      // Blazing gold-white precision bolt streak
+      const px = fx1 + dx * flightT;
+      const py = fy1 + dy * flightT;
+      ctx.globalCompositeOperation = "lighter";
+      ctx.strokeStyle = "rgba(250, 204, 21, 0.75)";
+      ctx.lineWidth = 4.5;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(fx1 + dx * Math.max(0, flightT - 0.28), fy1 + dy * Math.max(0, flightT - 0.28));
+      ctx.lineTo(px, py);
+      ctx.stroke();
+      drawShaft(px, py, ang, 20, "#fef08a", "#ffffff", 1);
+    } else {
+      const fade = Math.max(0, 1 - impactT);
+      if (isHit) {
+        ctx.globalCompositeOperation = "lighter";
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * Math.PI * 2;
+          const r1 = detailR * (0.12 + impactT * 0.25);
+          const r2 = detailR * (0.55 + impactT * 0.85);
+          ctx.globalAlpha = fade * 0.92;
+          ctx.strokeStyle = i % 2 === 0 ? "#fef08a" : "#facc15";
+          ctx.lineWidth = Math.max(1.2, 3.0 * fade);
+          ctx.beginPath();
+          ctx.moveTo(fx2 + Math.cos(a) * r1, fy2 + Math.sin(a) * r1);
+          ctx.lineTo(fx2 + Math.cos(a) * r2, fy2 + Math.sin(a) * r2);
+          ctx.stroke();
+        }
+        const g = ctx.createRadialGradient(fx2, fy2, 0, fx2, fy2, detailR * 0.85);
+        g.addColorStop(0, "rgba(254, 249, 195, 0.95)");
+        g.addColorStop(0.5, "rgba(250, 204, 21, 0.5)");
+        g.addColorStop(1, "rgba(250, 204, 21, 0)");
+        ctx.globalAlpha = fade;
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(fx2, fy2, detailR * 0.85, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+    return;
+  }
+
+  if (style === "bow_pin") {
+    if (phase === "flight") {
+      const px = fx1 + dx * flightT;
+      const py = fy1 + dy * flightT;
+      ctx.globalAlpha = 0.55;
+      ctx.strokeStyle = "#fb923c";
+      ctx.lineWidth = 3.2;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(fx1 + dx * Math.max(0, flightT - 0.22), fy1 + dy * Math.max(0, flightT - 0.22));
+      ctx.lineTo(px, py);
+      ctx.stroke();
+      drawShaft(px, py, ang, 19, "#fdba74", "#ea580c", 1);
+    } else {
+      const fade = Math.max(0, 1 - impactT);
+      if (isHit) {
+        // Heavy iron pinning ring & angled barbed shaft driven into the ground
+        ctx.globalAlpha = fade * 0.9;
+        ctx.strokeStyle = "#f97316";
+        ctx.lineWidth = 3.0;
+        ctx.beginPath();
+        ctx.arc(fx2, fy2 + 3, detailR * (0.35 + impactT * 0.5), 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = "#94a3b8";
+        ctx.lineWidth = 2.0;
+        for (let i = 0; i < 4; i++) {
+          const a = i * (Math.PI / 2) + 0.4;
+          ctx.beginPath();
+          ctx.moveTo(fx2 + Math.cos(a) * 6, fy2 + Math.sin(a) * 6);
+          ctx.lineTo(fx2 + Math.cos(a) * detailR * 0.65, fy2 + Math.sin(a) * detailR * 0.65);
+          ctx.stroke();
+        }
+        drawShaft(fx2, fy2, Math.PI * 0.38, 18, "#fb923c", "#f8fafc", fade);
+      }
+    }
+    ctx.restore();
+    return;
+  }
+
+  if (style === "bow_pierce") {
+    if (phase === "flight") {
+      const px = fx1 + dx * flightT;
+      const py = fy1 + dy * flightT;
+      ctx.globalCompositeOperation = "lighter";
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 5.5;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(fx1 + dx * Math.max(0, flightT - 0.45), fy1 + dy * Math.max(0, flightT - 0.45));
+      ctx.lineTo(px, py);
+      ctx.stroke();
+      ctx.strokeStyle = "#e0f2fe";
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(fx1 + dx * Math.max(0, flightT - 0.35), fy1 + dy * Math.max(0, flightT - 0.35));
+      ctx.lineTo(px, py);
+      ctx.stroke();
+      // Sonic chevron ring trailing behind tip
+      for (let c = 0; c < 2; c++) {
+        const back = 10 + c * 14;
+        const cx = px - Math.cos(ang) * back;
+        const cy = py - Math.sin(ang) * back;
+        ctx.strokeStyle = c === 0 ? "#e0f2fe" : "#38bdf8";
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(cx - Math.cos(ang) * 7 + nx * 10, cy - Math.sin(ang) * 7 + ny * 10);
+        ctx.lineTo(cx, cy);
+        ctx.lineTo(cx - Math.cos(ang) * 7 - nx * 10, cy - Math.sin(ang) * 7 - ny * 10);
+        ctx.stroke();
+      }
+    } else {
+      const fade = Math.max(0, 1 - impactT);
+      if (isHit) {
+        ctx.globalCompositeOperation = "lighter";
+        // Over-penetration cyan rail streak through target
+        const ext = detailR * (0.8 + impactT * 1.1);
+        ctx.globalAlpha = fade * 0.9;
+        ctx.strokeStyle = "#38bdf8";
+        ctx.lineWidth = Math.max(1.5, 4.5 * fade);
+        ctx.beginPath();
+        ctx.moveTo(fx2 - Math.cos(ang) * ext * 0.5, fy2 - Math.sin(ang) * ext * 0.5);
+        ctx.lineTo(fx2 + Math.cos(ang) * ext, fy2 + Math.sin(ang) * ext);
+        ctx.stroke();
+        ctx.strokeStyle = "#f0f9ff";
+        ctx.lineWidth = Math.max(1, 2.2 * fade);
+        ctx.beginPath();
+        ctx.arc(fx2, fy2, detailR * (0.28 + impactT * 0.95), 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+    return;
+  }
+
+  if (style === "bow_poison") {
+    if (phase === "flight") {
+      const px = fx1 + dx * flightT;
+      const py = fy1 + dy * flightT;
+      // Venom trail droplets
+      for (let i = 0; i < 6; i++) {
+        const dt = Math.max(0, flightT - i * 0.055);
+        const dxp = fx1 + dx * dt + (rnd() - 0.5) * 6;
+        const dyp = fy1 + dy * dt + i * 2.1;
+        ctx.globalAlpha = (1 - i / 7) * 0.78;
+        ctx.fillStyle = i % 2 === 0 ? "#84cc16" : "#bef264";
+        ctx.beginPath();
+        ctx.arc(dxp, dyp, Math.max(1.2, 3.6 - i * 0.35), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      drawShaft(px, py, ang, 19, "#65a30d", "#bef264", 1);
+    } else {
+      const fade = Math.max(0, 1 - impactT);
+      if (isHit) {
+        const g = ctx.createRadialGradient(fx2, fy2, 0, fx2, fy2, detailR * 0.95);
+        g.addColorStop(0, "rgba(190, 242, 100, 0.85)");
+        g.addColorStop(0.5, "rgba(101, 163, 13, 0.5)");
+        g.addColorStop(1, "rgba(54, 83, 20, 0)");
+        ctx.globalAlpha = fade;
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(fx2, fy2, detailR * (0.45 + impactT * 0.65), 0, Math.PI * 2);
+        ctx.fill();
+        for (let i = 0; i < 9; i++) {
+          const a = (i / 9) * Math.PI * 2 + rnd() * 0.4;
+          const d = detailR * (0.28 + impactT * (0.65 + rnd() * 0.45));
+          ctx.globalAlpha = fade * 0.88;
+          ctx.fillStyle = i % 2 === 0 ? "#a3e635" : "#4d7c0f";
+          ctx.beginPath();
+          ctx.arc(fx2 + Math.cos(a) * d, fy2 + Math.sin(a) * d, Math.max(1.2, 3.8 * fade), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+    ctx.restore();
+    return;
+  }
+
+  ctx.restore();
+}
+
+// ============================================================================
+// 12. Dagger & Skirmisher Technique VFX (Zero Dotted Lines)
+// ============================================================================
+function drawDaggerTechFX(ctx, style, fx, fx1, fy1, fx2, fy2, now, detailR = 26) {
+  const st = getCombatFxAnimState(fx, now);
+  const { phase, flightT, impactT } = st;
+  const rnd = makeRng(fx?.fxSeed || 7077);
+  const dx = fx2 - fx1;
+  const dy = fy2 - fy1;
+  const len = Math.hypot(dx, dy) || 1;
+  const ang = Math.atan2(dy, dx);
+  const nx = -dy / len;
+  const ny = dx / len;
+  const isHit = fx?.isHit !== false;
+
+  ctx.save();
+  if (style === "dagger_shadowstep") {
+    const t = phase === "flight" ? flightT : 1;
+    const fade = phase === "flight" ? 0.95 : Math.max(0, 1 - impactT);
+    const ex = fx1 + dx * t;
+    const ey = fy1 + dy * t;
+    for (let r = -1; r <= 1; r++) {
+      ctx.globalAlpha = fade * (r === 0 ? 0.9 : 0.45);
+      ctx.strokeStyle = r === 0 ? "#22d3ee" : "#4c1d95";
+      ctx.lineWidth = r === 0 ? 4.4 : 6.0;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(fx1 + nx * r * 7, fy1 + ny * r * 7);
+      ctx.quadraticCurveTo(fx1 + dx * t * 0.5 + nx * r * 14, fy1 + dy * t * 0.5 + ny * r * 14, ex, ey);
+      ctx.stroke();
+    }
+    const g = ctx.createRadialGradient(ex, ey, 0, ex, ey, detailR * 0.95);
+    g.addColorStop(0, "rgba(34, 211, 238, 0.7)");
+    g.addColorStop(0.55, "rgba(30, 27, 75, 0.5)");
+    g.addColorStop(1, "rgba(15, 23, 42, 0)");
+    ctx.globalAlpha = fade;
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(ex, ey, detailR * (0.45 + impactT * 0.6), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    return;
+  }
+
+  if (style === "dagger_smoke") {
+    const t = phase === "flight" ? flightT * 0.45 : 0.45 + impactT * 0.55;
+    const fade = phase === "flight" ? 0.9 : Math.max(0, 1 - impactT);
+    ctx.translate(fx1, fy1);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + now * 0.001;
+      const d = detailR * (0.28 + t * (0.85 + rnd() * 0.35));
+      ctx.globalAlpha = fade * 0.58;
+      ctx.fillStyle = i % 2 === 0 ? "#475569" : "#334155";
+      ctx.beginPath();
+      ctx.arc(Math.cos(a) * d, Math.sin(a) * d, detailR * (0.36 + t * 0.25), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = fade * 0.8;
+    ctx.strokeStyle = "#67e8f9";
+    ctx.lineWidth = 2.0;
+    ctx.beginPath();
+    ctx.arc(0, 0, detailR * (0.5 + t * 0.95), 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
+
+  if (style === "dagger_envenom") {
+    const t = phase === "flight" ? flightT * 0.5 : 0.5 + impactT * 0.5;
+    const fade = phase === "flight" ? 0.92 : Math.max(0, 1 - impactT);
+    ctx.translate(fx1, fy1);
+    ctx.globalAlpha = fade * 0.88;
+    ctx.strokeStyle = "#84cc16";
+    ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    ctx.arc(0, 0, detailR * (0.42 + t * 0.7), t * 2, t * 2 + Math.PI * 1.45);
+    ctx.stroke();
+    for (let i = 0; i < 7; i++) {
+      const a = (i / 7) * Math.PI * 2 + t * 2.5;
+      const d = detailR * (0.35 + t * 0.8);
+      ctx.fillStyle = i % 2 === 0 ? "#bef264" : "#65a30d";
+      ctx.beginPath();
+      ctx.arc(Math.cos(a) * d, Math.sin(a) * d - t * 8, Math.max(1.2, 3.6 * fade), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+    return;
+  }
+
+  if (style === "dagger_throw") {
+    if (phase === "flight") {
+      const px = fx1 + dx * flightT;
+      const py = fy1 + dy * flightT;
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(ang + flightT * Math.PI * 5);
+      ctx.fillStyle = "#e2e8f0";
+      ctx.strokeStyle = "#0f172a";
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(11, 0); ctx.lineTo(-2, -3.5); ctx.lineTo(-9, 0); ctx.lineTo(-2, 3.5); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      ctx.restore();
+    } else if (isHit) {
+      const fade = Math.max(0, 1 - impactT);
+      ctx.globalCompositeOperation = "lighter";
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        ctx.globalAlpha = fade * 0.9;
+        ctx.strokeStyle = "#e2e8f0";
+        ctx.lineWidth = Math.max(1, 2.2 * fade);
+        ctx.beginPath();
+        ctx.moveTo(fx2 + Math.cos(a) * 4, fy2 + Math.sin(a) * 4);
+        ctx.lineTo(fx2 + Math.cos(a) * detailR * (0.4 + impactT * 0.55), fy2 + Math.sin(a) * detailR * (0.4 + impactT * 0.55));
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+    return;
+  }
+
+  if (style === "dagger_backstab" || style === "dagger_eviscerate") {
+    const fade = phase === "flight" ? 0.95 : Math.max(0, 1 - impactT);
+    const isEvis = style === "dagger_eviscerate";
+    ctx.translate(fx2, fy2);
+    if (isHit) {
+      ctx.globalCompositeOperation = "lighter";
+      const rSpan = detailR * (isEvis ? 0.95 : 0.72) * (0.65 + (phase === "impact" ? impactT * 0.5 : 0));
+      ctx.globalAlpha = fade * 0.95;
+      ctx.strokeStyle = isEvis ? "#ef4444" : "#f87171";
+      ctx.lineWidth = Math.max(1.5, (isEvis ? 5.2 : 3.8) * fade);
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(-rSpan, -rSpan * 0.8); ctx.lineTo(rSpan, rSpan * 0.8);
+      ctx.moveTo(rSpan, -rSpan * 0.8); ctx.lineTo(-rSpan, rSpan * 0.8);
+      ctx.stroke();
+      ctx.strokeStyle = isEvis ? "#bef264" : "#fef08a";
+      ctx.lineWidth = Math.max(1, 2.0 * fade);
+      ctx.stroke();
+    }
+    ctx.restore();
+    return;
+  }
+
+  ctx.restore();
+}
+
+// ============================================================================
 // Public Dispatcher
 // ============================================================================
 export function drawCombatFX(ctx, fx, fx1, fy1, fx2, fy2, now, detailR = 26) {
@@ -1391,6 +2142,35 @@ export function drawCombatFX(ctx, fx, fx1, fy1, fx2, fy2, now, detailR = 26) {
       return true;
     case "beast_claw":
       drawBeastClawFX(ctx, fx, fx1, fy1, fx2, fy2, now, detailR);
+      return true;
+    case "sword_rush":
+    case "sword_whirlwind":
+    case "sword_rend":
+    case "sword_execute":
+    case "sword_crush":
+    case "sword_stun":
+    case "sword_hamstring":
+    case "sword_battle_cry":
+    case "sword_iron_guard":
+    case "sword_sunder":
+    case "sword_flurry":
+      drawSwordTechFX(ctx, style, fx, fx1, fy1, fx2, fy2, now, detailR);
+      return true;
+    case "bow_aimed":
+    case "bow_backstep":
+    case "bow_pin":
+    case "bow_volley":
+    case "bow_pierce":
+    case "bow_poison":
+      drawBowTechFX(ctx, style, fx, fx1, fy1, fx2, fy2, now, detailR);
+      return true;
+    case "dagger_shadowstep":
+    case "dagger_backstab":
+    case "dagger_throw":
+    case "dagger_smoke":
+    case "dagger_envenom":
+    case "dagger_eviscerate":
+      drawDaggerTechFX(ctx, style, fx, fx1, fy1, fx2, fy2, now, detailR);
       return true;
     default:
       return false;

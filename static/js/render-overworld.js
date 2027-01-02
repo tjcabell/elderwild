@@ -2,11 +2,12 @@
 // Elderwild Overworld 2.5D Projection, Weather, Snow Tracks & Map Renderer
 // ============================================================================
 import { store, saveState, getTrackedLead } from "./state.js";
-import { WEATHER_META, getOverworldWeatherState, getWeatherEffects, isShelteredFromWeather } from "./weather.js";
-export { getOverworldWeatherState };
+import { WEATHER_META, TIME_META, getOverworldWeatherState, getTimeOfDayState, getWeatherEffects, isShelteredFromWeather } from "./weather.js";
+export { getOverworldWeatherState, getTimeOfDayState };
 import { viewState, OVERWORLD_R, axialDist, owHexToPx, pxToOwHex, wrapQ, shortestDeltaQ, classifyWaterKind, getOverworldHexInfo, getBiomeFill, compassBearing, fmtMiles, getRoamingEnemyAt, getOverworldRoadEdges, ensureOverworldMountsAndBoats, isRoadHex, getWayStations } from "./world.js";
 import { combat } from "./combat.js";
-import { LANDMARK_META, classifyLandmarkCategory, drawLandmarkIcon, drawRoamingEnemyIcon, drawPlayerToken } from "./render-icons.js";
+import { LANDMARK_META, classifyLandmarkCategory, drawLandmarkIcon, drawRoamingEnemyIcon, drawOverworldActorIcon, drawPlayerToken } from "./render-icons.js";
+import { syncRadarCompass } from "./radar-compass.js";
 
 export function traceHex(ctx, cx, cy, rad) {
   ctx.beginPath();
@@ -169,12 +170,13 @@ export function getDetailTileLift(tType, isCastleView = false) {
   return 0;
 }
 
-export function drawDetailHexSkirt(ctx, sx, baseY, r, lift, tType, alpha = 1) {
+export function drawDetailHexSkirt(ctx, sx, baseY, r, lift, tType, alpha = 1, theme = null) {
   if (!lift || lift <= 0) return;
   const topY = baseY - lift;
   const dx = r * 0.8660254;
   const dy = r * 0.5;
   const isWall = tType === "blocking" || tType === "border";
+  const isRuin = theme === "ruin" && isWall;
 
   ctx.save();
   ctx.globalAlpha = alpha;
@@ -201,8 +203,20 @@ export function drawDetailHexSkirt(ctx, sx, baseY, r, lift, tType, alpha = 1) {
   ctx.lineTo(sx, baseY + r);
   ctx.lineTo(sx - dx, baseY + dy);
   ctx.closePath();
-  ctx.fillStyle = isWall ? "#334155" : "#5c6b47";
+  ctx.fillStyle = isRuin ? "#53493a" : (isWall ? "#334155" : "#5c6b47");
   ctx.fill();
+
+  // Subtle creeping moss patch on ruin wall skirt
+  if (isRuin) {
+    ctx.fillStyle = "rgba(74, 108, 56, 0.42)";
+    ctx.beginPath();
+    ctx.moveTo(sx - dx * 0.82, topY + dy + (r - dy) * 0.18);
+    ctx.lineTo(sx - dx * 0.42, topY + dy + (r - dy) * 0.58);
+    ctx.lineTo(sx - dx * 0.48, topY + dy + (r - dy) * 0.58 + lift * 0.52);
+    ctx.lineTo(sx - dx * 0.84, topY + dy + (r - dy) * 0.18 + lift * 0.4);
+    ctx.closePath();
+    ctx.fill();
+  }
 
   // SE front-right skirt face (shaded)
   ctx.beginPath();
@@ -211,14 +225,14 @@ export function drawDetailHexSkirt(ctx, sx, baseY, r, lift, tType, alpha = 1) {
   ctx.lineTo(sx + dx, baseY + dy);
   ctx.lineTo(sx, baseY + r);
   ctx.closePath();
-  ctx.fillStyle = isWall ? "#1e293b" : "#3a462c";
+  ctx.fillStyle = isRuin ? "#362f25" : (isWall ? "#1e293b" : "#3a462c");
   ctx.fill();
 
   // Crisp center corner crease + front rim catchlight
   ctx.beginPath();
   ctx.moveTo(sx, topY + r);
   ctx.lineTo(sx, baseY + r);
-  ctx.strokeStyle = "rgba(15, 23, 42, 0.55)";
+  ctx.strokeStyle = isRuin ? "rgba(22, 17, 12, 0.62)" : "rgba(15, 23, 42, 0.55)";
   ctx.lineWidth = 1;
   ctx.stroke();
 
@@ -226,7 +240,9 @@ export function drawDetailHexSkirt(ctx, sx, baseY, r, lift, tType, alpha = 1) {
   ctx.moveTo(sx - dx, topY + dy);
   ctx.lineTo(sx, topY + r);
   ctx.lineTo(sx + dx, topY + dy);
-  ctx.strokeStyle = isWall ? "rgba(148, 163, 184, 0.28)" : "rgba(217, 249, 157, 0.48)";
+  ctx.strokeStyle = isRuin
+    ? "rgba(218, 200, 162, 0.32)"
+    : (isWall ? "rgba(148, 163, 184, 0.28)" : "rgba(217, 249, 157, 0.48)");
   ctx.lineWidth = 1.3;
   ctx.stroke();
 
@@ -612,17 +628,21 @@ export function syncWeatherPill(arenaContext = null) {
 
   const fx = getWeatherEffects(viewState, arenaContext);
   const meta = WEATHER_META[fx.kind] || WEATHER_META.clear;
+  const tod = getTimeOfDayState();
+  const todMeta = TIME_META[tod.phase] || TIME_META.day;
   btn.textContent = fx.sheltered
     ? `${meta.icon} ${meta.label}`
-    : `${meta.icon} ${meta.label}${fx.badgeSuffix ? ` · ${fx.badgeSuffix}` : ""}`;
-  btn.style.borderColor = meta.accent;
+    : `${todMeta.icon} ${todMeta.label} · ${meta.icon} ${meta.label}${fx.badgeSuffix ? ` · ${fx.badgeSuffix}` : ""}`;
+  btn.style.borderColor = fx.clearFullMoon ? "#bae6fd" : (fx.isNight ? "#60a5fa" : meta.accent);
   btn.title = fx.summaryLines.join(" ");
 
   if (pop) {
-    pop.style.borderColor = meta.accent;
-    const header = `${meta.icon} ${meta.label}`;
+    pop.style.borderColor = fx.clearFullMoon ? "#bae6fd" : meta.accent;
+    const header = fx.sheltered
+      ? `${meta.icon} ${meta.label}`
+      : `${todMeta.icon} ${todMeta.label}${fx.clearFullMoon ? " (Full Moon)" : ""} · ${meta.icon} ${meta.label}`;
     const sub = fx.sheltered
-      ? "Underground — sheltered from weather"
+      ? "Underground — sheltered from weather & night"
       : (fx.weatherproof && (fx.kind === "rain" || fx.kind === "snow")
           ? "Weatherproof protection active"
           : "Read-only live conditions");
@@ -646,6 +666,155 @@ export function syncWeatherPill(arenaContext = null) {
       list.appendChild(li);
     }
     pop.appendChild(list);
+  }
+}
+
+let __nightMaskCanvas = null;
+
+export function drawFullMoonShimmer(ctx, cx, cy, now = performance.now(), radius = 240) {
+  ctx.save();
+  // Steady, whisper-soft silver-blue moonlight wash over a 3-hex radius (no pulsing)
+  ctx.globalCompositeOperation = "source-over";
+  const mg = ctx.createRadialGradient(cx, cy, 4, cx, cy, radius);
+  mg.addColorStop(0, "rgba(196, 224, 255, 0.065)");
+  mg.addColorStop(0.42, "rgba(166, 206, 248, 0.038)");
+  mg.addColorStop(0.76, "rgba(134, 180, 238, 0.015)");
+  mg.addColorStop(1, "rgba(120, 170, 235, 0)");
+  ctx.fillStyle = mg;
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Subtle slow-drifting silver moonbeam flecks (steady brightness, no twinkling)
+  for (let i = 0; i < 5; i++) {
+    const ang = now * 0.00018 + i * (Math.PI * 2 / 5);
+    const rr = radius * (0.28 + (i / 4) * 0.56);
+    const mx = cx + Math.cos(ang) * rr;
+    const my = cy + Math.sin(ang) * rr * 0.78;
+    const alpha = (0.10 + (i % 3) * 0.035).toFixed(3);
+    const mr = 0.85 + (i % 3) * 0.22;
+    ctx.fillStyle = `rgba(220, 238, 255, ${alpha})`;
+    ctx.beginPath();
+    ctx.arc(mx, my, mr, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+export function drawNightLightingPass(ctx, w, h, opts = {}) {
+  const {
+    isClearMoon = false,
+    hero = null,
+    beacons = [],
+    lanterns = [],
+    moonRadius = 0,
+    now = performance.now(),
+  } = opts;
+  const shadowFill = isClearMoon ? "rgba(10, 18, 42, 0.34)" : "rgba(8, 13, 30, 0.44)";
+
+  // 1. Night shadow mask with steady destination-out cutouts (zero pulsing)
+  if (typeof document !== "undefined" && typeof document.createElement === "function") {
+    const mw = Math.max(1, Math.ceil(w));
+    const mh = Math.max(1, Math.ceil(h));
+    if (!__nightMaskCanvas) __nightMaskCanvas = document.createElement("canvas");
+    if (__nightMaskCanvas.width !== mw || __nightMaskCanvas.height !== mh) {
+      __nightMaskCanvas.width = mw;
+      __nightMaskCanvas.height = mh;
+    }
+    const mctx = __nightMaskCanvas.getContext("2d");
+    mctx.save();
+    mctx.setTransform(1, 0, 0, 1, 0, 0);
+    mctx.clearRect(0, 0, mw, mh);
+    mctx.fillStyle = shadowFill;
+    mctx.fillRect(0, 0, mw, mh);
+    mctx.globalCompositeOperation = "destination-out";
+
+    const carve = (x, y, r, peakAlpha, midStop, midAlpha) => {
+      if (!(r > 0)) return;
+      const g = mctx.createRadialGradient(x, y, 2, x, y, r);
+      g.addColorStop(0, `rgba(0, 0, 0, ${peakAlpha})`);
+      g.addColorStop(midStop, `rgba(0, 0, 0, ${midAlpha})`);
+      g.addColorStop(1, "rgba(0, 0, 0, 0)");
+      mctx.fillStyle = g;
+      mctx.beginPath();
+      mctx.arc(x, y, r, 0, Math.PI * 2);
+      mctx.fill();
+    };
+
+    if (hero) {
+      carve(hero.x, hero.y, hero.cutR, 0.62, 0.55, 0.24);
+      if (isClearMoon && moonRadius > 0) {
+        carve(hero.x, hero.y, moonRadius, 0.26, 0.55, 0.12);
+      }
+    }
+    for (const bn of beacons) {
+      carve(bn.x, bn.y, bn.cutR, 0.50, 0.52, 0.18);
+    }
+    for (const ln of lanterns) {
+      carve(ln.x, ln.y, ln.cutR, 0.40, 0.55, 0.12);
+    }
+    mctx.restore();
+
+    ctx.save();
+    ctx.globalCompositeOperation = "source-over";
+    ctx.drawImage(__nightMaskCanvas, 0, 0, w, h);
+    ctx.restore();
+  } else {
+    ctx.save();
+    ctx.fillStyle = shadowFill;
+    ctx.fillRect(0, 0, w, h);
+    ctx.restore();
+  }
+
+  // 2. Restrained, steady warm accents using source-over (no additive overlap or pulsing)
+  const drawTint = (x, y, r, c0, c1, c2) => {
+    if (!(r > 0)) return;
+    const g = ctx.createRadialGradient(x, y, 2, x, y, r);
+    g.addColorStop(0, c0);
+    g.addColorStop(0.5, c1);
+    g.addColorStop(1, c2);
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  };
+
+  ctx.save();
+  ctx.globalCompositeOperation = "source-over";
+  if (hero) {
+    drawTint(
+      hero.x,
+      hero.y,
+      hero.warmR,
+      isClearMoon ? "rgba(255, 204, 128, 0.05)" : "rgba(255, 204, 128, 0.09)",
+      isClearMoon ? "rgba(251, 168, 82, 0.018)" : "rgba(251, 168, 82, 0.032)",
+      "rgba(251, 168, 82, 0)"
+    );
+  }
+  for (const bn of beacons) {
+    drawTint(
+      bn.x,
+      bn.y,
+      bn.warmR,
+      "rgba(255, 198, 112, 0.095)",
+      "rgba(245, 158, 60, 0.032)",
+      "rgba(245, 158, 60, 0)"
+    );
+  }
+  for (const ln of lanterns) {
+    drawTint(
+      ln.x,
+      ln.y,
+      ln.warmR,
+      "rgba(255, 214, 134, 0.11)",
+      "rgba(251, 168, 82, 0.03)",
+      "rgba(251, 168, 82, 0)"
+    );
+  }
+  ctx.restore();
+
+  if (isClearMoon && hero && moonRadius > 0) {
+    drawFullMoonShimmer(ctx, hero.x, hero.y, now, moonRadius);
   }
 }
 
@@ -1258,7 +1427,10 @@ export function drawOverworld(ctx, w, h, overlays = {}) {
   ctx.fillStyle = vig;
   ctx.fillRect(0, 0, w, h);
 
-  // Landmark category icons (names appear on hover only)
+  // Landmark category icons (names appear on hover only) + curling chimney smoke
+  const _owNow = performance.now();
+  const _smokeNodes = [];
+  const _beaconNodes = [];
   for (const n of Object.values(store.atlasState?.nodes || {})) {
     if (!n || typeof n.q !== "number" || typeof n.r !== "number") continue;
     const nk = `${wrapQ(n.q)},${n.r}`;
@@ -1269,8 +1441,58 @@ export function drawOverworld(ctx, w, h, overlays = {}) {
     const nsx = __np25.x, nsy = __np25.y;
     if (nsx < -60 || nsx > w + 60 || nsy < -60 || nsy > h + 60) continue;
     drawOwGroundShadow(ctx, nsx, nsy + 14, 21, 7.5, 0.36);
+    const cat = classifyLandmarkCategory(n);
     const nTier = n.tier || (n.kind === "home_base" ? (store.homeBase?.tier || 1) : 1);
-    drawLandmarkIcon(ctx, nsx, nsy, classifyLandmarkCategory(n), nTier);
+    drawLandmarkIcon(ctx, nsx, nsy, cat, nTier);
+    if (cat === "town" || cat === "castle" || cat === "camp" || cat === "home_base" || cat === "tower") {
+      const isMajor = cat === "castle" || cat === "town";
+      _beaconNodes.push({ x: nsx, y: nsy, cutR: isMajor ? 46 : 38, warmR: isMajor ? 32 : 26 });
+      if (cat !== "tower") _smokeNodes.push({ x: nsx + 5, y: nsy - 16, seed: (wrapQ(n.q) * 31 + n.r * 17) & 255 });
+    }
+  }
+
+  // Gentle curling chimney smoke above settlements, keeps, camps & Home Base
+  if (_smokeNodes.length > 0) {
+    ctx.save();
+    for (const sm of _smokeNodes) {
+      for (let i = 0; i < 4; i++) {
+        const phase = ((_owNow * 0.00028 + i * 0.25 + sm.seed * 0.01) % 1);
+        const sxP = sm.x + Math.sin(phase * 4 + sm.seed) * 4 + phase * 12;
+        const syP = sm.y - phase * 26;
+        const rad = 2.6 + phase * 5.2;
+        const alpha = (1 - phase) * 0.30;
+        ctx.fillStyle = `rgba(226, 224, 218, ${alpha.toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(sxP, syP, rad, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
+  // Living Overworld Actors: Caravans, Warden Patrols & Friendly Roadside Characters
+  const _todNow = getTimeOfDayState();
+  const _actorLanterns = [];
+  for (const act of (store.atlasState?.livingActors || [])) {
+    if (!act || typeof act.q !== "number" || typeof act.r !== "number") continue;
+    const ak = `${wrapQ(act.q)},${act.r}`;
+    if (!revSet.has(ak) && !visSet.has(ak)) continue;
+    const ap = wrappedOwPx(act.q, act.r);
+    const __aElev = owHexElev(getOverworldHexInfo(wrapQ(act.q), act.r).kind);
+    const __ap25 = owCurvePt(w / 2 + (ap.x - camX), h / 2 + (ap.y - camY) - __aElev, w, h);
+    const asx = __ap25.x, asy = __ap25.y;
+    if (asx < -50 || asx > w + 50 || asy < -50 || asy > h + 50) continue;
+    drawOwGroundShadow(ctx, asx, asy + 13, 14, 5, 0.36);
+    drawOverworldActorIcon(ctx, asx, asy, act, _todNow.isNight || _todNow.isDusk);
+    if (act.type === "caravan" || act.type === "patrol") {
+      const isCaravan = act.type === "caravan";
+      _actorLanterns.push({
+        x: asx + (isCaravan ? 12 : 8),
+        y: asy - 2,
+        cutR: isCaravan ? 28 : 22,
+        warmR: isCaravan ? 16 : 12,
+      });
+    }
   }
 
   // Overworld wandering/chasing enemy tokens (hover-only labels)
@@ -1328,7 +1550,8 @@ export function drawOverworld(ctx, w, h, overlays = {}) {
     ctx.restore();
   }
 
-  // Compass Edge Pointer for Tracked Lead (guides without lifting fog of war)
+  // Subtle steady hex highlight for Tracked Lead when on screen & revealed
+  // (Off-screen bearings and Home Settlement pin live in the collapsible Radar Compass.)
   const tracked = getTrackedLead();
   if (tracked) {
     const isTurnIn = tracked.kind === "contract" && tracked.status === "ready";
@@ -1343,7 +1566,6 @@ export function drawOverworld(ctx, w, h, overlays = {}) {
       const __tCurved = owCurvePt(__tRawX, __tRawY - __tElev, w, h);
       const tsx = __tCurved.x;
       const tsy = __tCurved.y;
-      const labelBase = isTurnIn ? `Turn In: ${tracked.turnInName}` : (tracked.targetName || tracked.text.slice(0, 18));
       const color = isTurnIn ? "#4ade80" : "#facc15";
 
       if (distH > 0) {
@@ -1352,149 +1574,26 @@ export function drawOverworld(ctx, w, h, overlays = {}) {
         const targetRevealed = revSet.has(`${tq},${tr}`) || visSet.has(`${tq},${tr}`) || distH <= 2;
 
         if (onScreen && targetRevealed) {
-          const pulse = 0.5 + 0.5 * Math.sin(performance.now() * 0.0045);
           ctx.save();
           ctx.lineJoin = "round";
           traceOwHex25D(ctx, __tRawX, __tRawY - __tElev, OVERWORLD_R - 1.4, __tiltY);
 
-          // Subtle pulsing fill tint inside the target hex
-          ctx.globalAlpha = 0.08 + 0.07 * pulse;
+          ctx.globalAlpha = 0.08;
           ctx.fillStyle = color;
           ctx.fill();
 
-          // Soft outer glow along the 2.5D hex border
-          ctx.globalAlpha = 0.28 + 0.20 * pulse;
+          ctx.globalAlpha = 0.9;
           ctx.strokeStyle = color;
-          ctx.lineWidth = 6.2;
-          ctx.shadowColor = color;
-          ctx.shadowBlur = 10;
+          ctx.lineWidth = 2.4;
           ctx.stroke();
 
-          // Crisp primary hex border
-          ctx.globalAlpha = 0.88 + 0.12 * pulse;
-          ctx.shadowBlur = 0;
-          ctx.lineWidth = 2.6;
-          ctx.stroke();
-
-          // Inner bright highlight rim
           traceOwHex25D(ctx, __tRawX, __tRawY - __tElev, OVERWORLD_R - 4.2, __tiltY);
-          ctx.globalAlpha = 0.45 + 0.25 * pulse;
+          ctx.globalAlpha = 0.45;
           ctx.strokeStyle = "#ffffff";
           ctx.lineWidth = 1.0;
           ctx.stroke();
           ctx.restore();
-        } else {
-          const ang = Math.atan2(tsy - h / 2, tsx - w / 2);
-          const halfW = w / 2 - padX;
-          const halfH = h / 2 - ((padTop + padBot) / 2);
-          const cy = (padTop + (h - padBot)) / 2;
-          const cos = Math.cos(ang), sin = Math.sin(ang);
-          const scale = Math.min(
-            Math.abs(cos) > 0.001 ? halfW / Math.abs(cos) : 9999,
-            Math.abs(sin) > 0.001 ? halfH / Math.abs(sin) : 9999
-          );
-          const px = w / 2 + cos * scale;
-          const py = cy + sin * scale;
-
-          // Chevron pointing toward destination
-          ctx.save();
-          ctx.translate(px, py);
-          ctx.rotate(ang);
-          ctx.fillStyle = color;
-          ctx.strokeStyle = "#09090b";
-          ctx.lineWidth = 1.6;
-          ctx.beginPath();
-          ctx.moveTo(14, 0);
-          ctx.lineTo(-7, -8);
-          ctx.lineTo(-3, 0);
-          ctx.lineTo(-7, 8);
-          ctx.closePath();
-          ctx.fill();
-          ctx.stroke();
-          ctx.restore();
-
-          // Compact pill label beside chevron
-          const brg = compassBearing(pos, { q: tq, r: tr });
-          const pillTxt = `${labelBase.slice(0, 22)} · ${fmtMiles(distH)} ${brg}`;
-          ctx.save();
-          ctx.font = "700 11px system-ui, sans-serif";
-          const pw = ctx.measureText(pillTxt).width + 14;
-          const lx = Math.max(pw / 2 + 12, Math.min(w - pw / 2 - 12, px - cos * 38));
-          const ly = Math.max(padTop - 8, Math.min(h - 22, py - sin * 26));
-          ctx.fillStyle = "rgba(10, 11, 16, 0.92)";
-          ctx.strokeStyle = color;
-          ctx.lineWidth = 1.3;
-          ctx.beginPath();
-          ctx.roundRect(lx - pw / 2, ly - 11, pw, 22, 6);
-          ctx.fill(); ctx.stroke();
-          ctx.fillStyle = isTurnIn ? "#bbf7d0" : "#fef08a";
-          ctx.textAlign = "center"; ctx.textBaseline = "middle";
-          ctx.fillText(pillTxt, lx, ly);
-          ctx.restore();
         }
-      }
-    }
-  }
-
-  // Persistent Compass Edge Pointer for Home Settlement (always pinned on compass)
-  const hb = store.homeBase;
-  if (hb && !hb.packed && typeof hb.q === "number" && typeof hb.r === "number") {
-    const alreadyTracked = Boolean(tracked && typeof tracked.targetQ === "number" && wrapQ(tracked.targetQ) === wrapQ(hb.q) && tracked.targetR === hb.r);
-    const hbDist = axialDist(pos, { q: hb.q, r: hb.r });
-    if (!alreadyTracked && hbDist > 0) {
-      const hbp = wrappedOwPx(hb.q, hb.r);
-      const hbElev = owHexElev(getOverworldHexInfo(wrapQ(hb.q), hb.r).kind);
-      const hbCurved = owCurvePt(w / 2 + (hbp.x - camX), h / 2 + (hbp.y - camY) - hbElev, w, h);
-      const hsx = hbCurved.x, hsy = hbCurved.y;
-      const padX = 88, padTop = 94, padBot = 46;
-      const onScreen = hsx >= padX && hsx <= w - padX && hsy >= padTop && hsy <= h - padBot;
-      if (!onScreen) {
-        const ang = Math.atan2(hsy - h / 2, hsx - w / 2);
-        const halfW = w / 2 - padX;
-        const halfH = h / 2 - ((padTop + padBot) / 2);
-        const cy = (padTop + (h - padBot)) / 2;
-        const cos = Math.cos(ang), sin = Math.sin(ang);
-        const scale = Math.min(
-          Math.abs(cos) > 0.001 ? halfW / Math.abs(cos) : 9999,
-          Math.abs(sin) > 0.001 ? halfH / Math.abs(sin) : 9999
-        );
-        const px = w / 2 + cos * scale;
-        const py = cy + sin * scale;
-        const color = "#34d399";
-
-        ctx.save();
-        ctx.translate(px, py);
-        ctx.rotate(ang);
-        ctx.fillStyle = color;
-        ctx.strokeStyle = "#062c22";
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.moveTo(13, 0);
-        ctx.lineTo(-6, -7);
-        ctx.lineTo(-2.5, 0);
-        ctx.lineTo(-6, 7);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-        ctx.restore();
-
-        const brg = compassBearing(pos, { q: hb.q, r: hb.r });
-        const pillTxt = `🏠 ${(hb.name || "Home").slice(0, 18)} · ${fmtMiles(hbDist)} ${brg}`;
-        ctx.save();
-        ctx.font = "700 11px system-ui, sans-serif";
-        const pw = ctx.measureText(pillTxt).width + 14;
-        const lx = Math.max(pw / 2 + 12, Math.min(w - pw / 2 - 12, px - cos * 38));
-        const ly = Math.max(padTop - 8, Math.min(h - 22, py - sin * 26));
-        ctx.fillStyle = "rgba(6, 44, 34, 0.92)";
-        ctx.strokeStyle = color;
-        ctx.lineWidth = 1.3;
-        ctx.beginPath();
-        ctx.roundRect(lx - pw / 2, ly - 11, pw, 22, 6);
-        ctx.fill(); ctx.stroke();
-        ctx.fillStyle = "#d1fae5";
-        ctx.textAlign = "center"; ctx.textBaseline = "middle";
-        ctx.fillText(pillTxt, lx, ly);
-        ctx.restore();
       }
     }
   }
@@ -1507,6 +1606,9 @@ export function drawOverworld(ctx, w, h, overlays = {}) {
     if (hRevealed) {
       const hInfo = getOverworldHexInfo(hHex.q, hHex.r);
       const hRoam = getRoamingEnemyAt(hHex.q, hHex.r);
+      const hActor = (store.atlasState?.livingActors || []).find(
+        (a) => a && typeof a.q === "number" && wrapQ(a.q) === wrapQ(hHex.q) && a.r === hHex.r
+      );
       if (hRoam) {
         const title = hRoam.name;
         const hp = owHexToPx(hHex.q, hHex.r);
@@ -1525,6 +1627,26 @@ export function drawOverworld(ctx, w, h, overlays = {}) {
         ctx.beginPath(); ctx.roundRect(bx, by, boxW, boxH, 7); ctx.fill(); ctx.stroke();
         ctx.textAlign = "center"; ctx.textBaseline = "middle";
         ctx.fillStyle = "#fee2e2";
+        ctx.fillText(title, bx + boxW / 2, by + boxH / 2);
+        ctx.restore();
+      } else if (hActor) {
+        const title = `${hActor.icon || "🚐"} ${hActor.name}`;
+        const hp = owHexToPx(hHex.q, hHex.r);
+        const __hp25 = owCurvePt(w / 2 + (hp.x - camX), h / 2 + (hp.y - camY) - owHexElev(hInfo.kind), w, h);
+        const hsx = __hp25.x;
+        const hsy = __hp25.y - OVERWORLD_R - 14;
+        ctx.save();
+        ctx.font = "700 12px system-ui, sans-serif";
+        const boxW = ctx.measureText(title).width + 20;
+        const boxH = 24;
+        const bx = Math.max(10, Math.min(w - boxW - 10, hsx - boxW / 2));
+        const by = Math.max(66, Math.min(h - boxH - 12, hsy - boxH / 2));
+        ctx.fillStyle = "rgba(26, 20, 14, 0.95)";
+        ctx.strokeStyle = "#d4a752";
+        ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.roundRect(bx, by, boxW, boxH, 7); ctx.fill(); ctx.stroke();
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillStyle = "#fef3c7";
         ctx.fillText(title, bx + boxW / 2, by + boxH / 2);
         ctx.restore();
       } else if (hInfo.isLandmark) {
@@ -1570,7 +1692,54 @@ export function drawOverworld(ctx, w, h, overlays = {}) {
       }
     }
   }
+  // Subtle daytime bird flocks (clear/fog dawn & day only — no wildlife tokens)
+  const _wxState = getOverworldWeatherState();
+  if ((_todNow.isDawn || _todNow.isDay) && _wxState.kind !== "rain" && _wxState.kind !== "snow") {
+    ctx.save();
+    ctx.strokeStyle = "rgba(38, 34, 28, 0.36)";
+    ctx.lineWidth = 1.4;
+    ctx.lineCap = "round";
+    for (let fl = 0; fl < 2; fl++) {
+      const baseX = ((_owNow * (0.016 + fl * 0.005) + fl * w * 0.55) % (w + 180)) - 90;
+      const baseY = h * (0.24 + fl * 0.34) + Math.sin(_owNow * 0.0007 + fl * 2.1) * 18;
+      for (let b = 0; b < 3; b++) {
+        const bx = baseX - b * 14 + (b % 2) * 4;
+        const by = baseY + (b === 1 ? -7 : (b === 2 ? 6 : 0));
+        const flap = Math.sin(_owNow * 0.0075 + b * 1.3 + fl) * 2.8;
+        ctx.beginPath();
+        ctx.moveTo(bx - 5, by - flap);
+        ctx.quadraticCurveTo(bx - 2, by - 2.5 - flap * 0.5, bx, by);
+        ctx.quadraticCurveTo(bx + 2, by - 2.5 - flap * 0.5, bx + 5, by - flap);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
+  // Dynamic Day / Night Lighting Pass + Clear Night Full Moon Shimmer centered on character
+  if (_todNow.isDawn) {
+    ctx.save();
+    ctx.fillStyle = "rgba(255, 178, 118, 0.10)";
+    ctx.fillRect(0, 0, w, h);
+    ctx.restore();
+  } else if (_todNow.isDusk) {
+    ctx.save();
+    ctx.fillStyle = "rgba(96, 46, 84, 0.18)";
+    ctx.fillRect(0, 0, w, h);
+    ctx.restore();
+  } else if (_todNow.isNight) {
+    drawNightLightingPass(ctx, w, h, {
+      isClearMoon: _wxState.kind === "clear",
+      hero: { x: psx, y: psy, cutR: 76, warmR: 46 },
+      beacons: _beaconNodes,
+      lanterns: _actorLanterns,
+      moonRadius: Math.round(OVERWORLD_R * Math.sqrt(3) * 3),
+      now: _owNow,
+    });
+  }
+
   if (typeof drawOverworldWeather === "function") drawOverworldWeather(ctx, w, h);
 
   overlays.drawTreasureMapXs?.(w, h, camX, camY, wrappedOwPx);
+  syncRadarCompass(_owNow);
 }

@@ -11,8 +11,58 @@ export const WEATHER_META = {
   sheltered: { icon: "🪨", label: "Sheltered", accent: "#a8a29e" },
 };
 
+export const TIME_CYCLE_STEPS = 32;
+export const TIME_META = {
+  dawn:      { icon: "🌅", label: "Dawn",      accent: "#fdba74" },
+  day:       { icon: "☀️", label: "Day",       accent: "#facc15" },
+  dusk:      { icon: "🌇", label: "Dusk",      accent: "#fb923c" },
+  night:     { icon: "🌙", label: "Night",     accent: "#93c5fd" },
+  sheltered: { icon: "🪨", label: "Sheltered", accent: "#a8a29e" },
+};
+
 const VALID_KINDS = ["clear", "fog", "rain", "snow"];
 const CAVE_NAME_RE = /\b(dungeon|cave|cavern|crypt|barrow|vault|mine|grotto|delve|tomb|catacomb|cellar)\b/i;
+
+export function getTimeOfDayState() {
+  if (!store.atlasState) {
+    return { step: 8, phase: "day", meta: TIME_META.day, isDawn: false, isDay: true, isDusk: false, isNight: false, progress: 0.25 };
+  }
+  if (!store.atlasState.timeOfDay || typeof store.atlasState.timeOfDay.step !== "number" || !Number.isFinite(store.atlasState.timeOfDay.step)) {
+    store.atlasState.timeOfDay = { step: 8 };
+  }
+  const step = ((Math.floor(store.atlasState.timeOfDay.step) % TIME_CYCLE_STEPS) + TIME_CYCLE_STEPS) % TIME_CYCLE_STEPS;
+  store.atlasState.timeOfDay.step = step;
+  const phase = step < 4 ? "dawn" : (step < 20 ? "day" : (step < 24 ? "dusk" : "night"));
+  return {
+    step,
+    phase,
+    meta: TIME_META[phase] || TIME_META.day,
+    isDawn: phase === "dawn",
+    isDay: phase === "day",
+    isDusk: phase === "dusk",
+    isNight: phase === "night",
+    progress: step / TIME_CYCLE_STEPS,
+  };
+}
+
+export function advanceOverworldTime(steps = 1) {
+  const tod = getTimeOfDayState();
+  if (!store.atlasState) return tod;
+  const inc = Math.max(0, Math.floor(Number(steps) || 0));
+  store.atlasState.timeOfDay = { step: (tod.step + inc) % TIME_CYCLE_STEPS };
+  return getTimeOfDayState();
+}
+
+export function advanceTimeToDawn() {
+  if (!store.atlasState) return getTimeOfDayState();
+  store.atlasState.timeOfDay = { step: 1 };
+  return getTimeOfDayState();
+}
+
+export function hasTorchInPack(c = store.character) {
+  const pack = Array.isArray(c?.slots?.backpack) ? c.slots.backpack : [];
+  return pack.some((it) => /\btorch(es)?\b/i.test(String(it || "")));
+}
 
 export function getOverworldWeatherState() {
   if (!store.atlasState) return { kind: "clear", stepsLeft: 14 };
@@ -56,11 +106,19 @@ export function getWeatherEffects(vs = null, arenaContext = null, c = store.char
   const sheltered = isShelteredFromWeather(vs, arenaContext);
   const weatherproof = hasWeatherProtection(c);
   const kind = sheltered ? "sheltered" : (getOverworldWeatherState().kind || "clear");
+  const tod = getTimeOfDayState();
+  const isNight = !sheltered && tod.isNight;
+  const hasTorch = hasTorchInPack(c);
+  const clearFullMoon = isNight && kind === "clear";
 
   const fx = {
     kind,
     sheltered,
     weatherproof,
+    timePhase: sheltered ? "sheltered" : tod.phase,
+    isNight,
+    hasTorch,
+    clearFullMoon,
     // Overworld
     overworldRevealRadius: 2,
     roamingAggroRadius: 1,
@@ -91,9 +149,30 @@ export function getWeatherEffects(vs = null, arenaContext = null, c = store.char
   };
 
   if (kind === "sheltered") {
-    fx.summaryLines = ["Sheltered underground — surface weather has no effect inside caves or dungeons."];
+    fx.summaryLines = ["Sheltered underground — surface weather and night effects do not reach caves or dungeons."];
     return fx;
   }
+
+  const applyNightFlavor = () => {
+    if (!isNight) return;
+    fx.campAmbushDelta = Number((fx.campAmbushDelta + 0.10).toFixed(2));
+    if (!hasTorch) {
+      fx.overworldRevealRadius = Math.min(fx.overworldRevealRadius, 1);
+    }
+    if (clearFullMoon) {
+      fx.summaryLines.push(
+        hasTorch
+          ? "Full Moon (Clear Night): silver moonlight shimmers around you. Camp ambush +10% without Watchfire; Torch keeps 2-hex sight."
+          : "Full Moon (Clear Night): silver moonlight shimmers around you. Camp ambush +10% without Watchfire; sight 1 hex without a Torch."
+      );
+    } else {
+      fx.summaryLines.push(
+        hasTorch
+          ? "Nightfall: camp ambush +10% without Watchfire; Torch keeps 2-hex night sight."
+          : "Nightfall: camp ambush +10% without Watchfire; sight 1 hex without a Torch."
+      );
+    }
+  };
 
   if (kind === "fog") {
     fx.overworldRevealRadius = 1;
@@ -113,6 +192,7 @@ export function getWeatherEffects(vs = null, arenaContext = null, c = store.char
       "Open-air ruin sight reduced (-2) & patrol detection lowered (2 hexes).",
       "Battle: spells max 4 hexes, ranged range -1 (min 2), shots 3+ hexes take -1 ATK, Escape +2.",
     ];
+    applyNightFlavor();
     return fx;
   }
 
@@ -133,8 +213,9 @@ export function getWeatherEffects(vs = null, arenaContext = null, c = store.char
         ? "Protected from mud slowdown & camp rest penalty (Watchman's Cloak / Bearskin Wrap)."
         : "Off-road mud slows travel (roads & horses stay fast). Camp rest -1 HP without Watchfire.",
       "Battle: Lightning +2 DMG, Fire Ball & Lava -1 DMG (Lava lasts 1 round).",
-      "Battle: Bows & slings -1 ATK (crossbows & wands unaffected), Escape +1.",
+      "Battle: Bows, crossbows & slings -1 ATK (wands unaffected), Escape +1.",
     ];
+    applyNightFlavor();
     return fx;
   }
 
@@ -155,9 +236,11 @@ export function getWeatherEffects(vs = null, arenaContext = null, c = store.char
       "Battle: Snow Ball deals +2 frost DMG alongside Freeze; Ice Sheet +1 DMG.",
       "Battle: Fire Ball melts frozen foes for +1 bonus DMG; Escape -1.",
     ];
+    applyNightFlavor();
     return fx;
   }
 
   fx.summaryLines = ["Clear skies — normal sight, travel speed, camping, and battle conditions."];
+  applyNightFlavor();
   return fx;
 }

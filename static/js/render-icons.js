@@ -2156,3 +2156,127 @@ export function drawFigurineToken(ctx, sx, sy, style = "player") {
 
   ctx.restore();
 }
+
+export function drawOverworldActorIcon(ctx, x, y, actor, isNight = false) {
+  const type = String(actor?.type || "caravan").toLowerCase();
+  const ink = "#1c1917";
+
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+
+  if (type === "caravan") {
+    // Covered merchant wagon with wooden wheels + amber lantern at night
+    ctx.fillStyle = "#5c3416";
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 1.6;
+    ctx.fillRect(-13, 1, 26, 7);
+    ctx.strokeRect(-13, 1, 26, 7);
+
+    // Arched canvas canopy
+    ctx.fillStyle = "#f5ebd6";
+    ctx.beginPath();
+    ctx.moveTo(-12, 1);
+    ctx.lineTo(-11, -10);
+    ctx.quadraticCurveTo(0, -17, 11, -10);
+    ctx.lineTo(12, 1);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Rib seams across canopy
+    ctx.strokeStyle = "rgba(120, 82, 42, 0.45)";
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.moveTo(-4, -13); ctx.lineTo(-4, 1);
+    ctx.moveTo(4, -13); ctx.lineTo(4, 1);
+    ctx.stroke();
+
+    // Wooden wheels
+    ctx.fillStyle = "#3f2612";
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 1.5;
+    for (const wx of [-8, 8]) {
+      ctx.beginPath(); ctx.arc(wx, 9.5, 4.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "#d4a752";
+      ctx.beginPath(); ctx.arc(wx, 9.5, 1.4, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#3f2612";
+    }
+
+    // Hanging front lantern
+    ctx.fillStyle = isNight ? "#fef08a" : "#f59e0b";
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 1.1;
+    ctx.beginPath(); ctx.arc(13, -1, 2.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  } else if (type === "patrol") {
+    // Warden road patrol: blue-gold shield & pennant lance
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.moveTo(8, 12); ctx.lineTo(8, -16); ctx.stroke();
+    ctx.fillStyle = "#0284c7";
+    ctx.beginPath(); ctx.moveTo(8, -16); ctx.lineTo(18, -12); ctx.lineTo(8, -8); ctx.closePath(); ctx.fill(); ctx.stroke();
+
+    ctx.fillStyle = "#1e3a8a";
+    ctx.beginPath();
+    ctx.moveTo(-10, -4); ctx.lineTo(4, -4); ctx.lineTo(4, 5); ctx.lineTo(-3, 12); ctx.lineTo(-10, 5);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = "#facc15"; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.moveTo(-3, -2); ctx.lineTo(-3, 9); ctx.moveTo(-7, 3); ctx.lineTo(1, 3); ctx.stroke();
+    if (isNight) {
+      ctx.fillStyle = "#fde047";
+      ctx.beginPath(); ctx.arc(10, -4, 2.2, 0, Math.PI * 2); ctx.fill();
+    }
+  } else if (type === "healer") {
+    // Hooded emerald pilgrim healer with golden sun-staff
+    ctx.strokeStyle = "#78350f"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(8, 12); ctx.lineTo(8, -11); ctx.stroke();
+    ctx.fillStyle = "#fde047"; ctx.strokeStyle = ink; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.arc(8, -12, 3, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#047857";
+    ctx.beginPath(); ctx.moveTo(-9, 12); ctx.lineTo(-6, -4); ctx.lineTo(2, -4); ctx.lineTo(5, 12); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#d1fae5";
+    ctx.beginPath(); ctx.arc(-2, -8, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  } else if (type === "bard") {
+    // Feathered cap & wooden lute
+    ctx.fillStyle = "#7c2d12"; ctx.strokeStyle = ink; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.ellipse(-1, 5, 7, 5.5, -0.25, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#fde68a";
+    ctx.beginPath(); ctx.arc(-1, 5, 2, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = ink; ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.moveTo(3, 1); ctx.lineTo(10, -11); ctx.stroke();
+    ctx.fillStyle = "#b91c1c";
+    ctx.beginPath(); ctx.moveTo(-10, -9); ctx.quadraticCurveTo(-4, -15, 2, -9); ctx.lineTo(-10, -9); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = "#fde047"; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(-6, -12); ctx.lineTo(-12, -17); ctx.stroke();
+  } else if (type === "trapper") {
+    // Fur-trimmed ranger cloak & rolled map pack
+    ctx.fillStyle = "#78350f"; ctx.strokeStyle = ink; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(-10, 12); ctx.lineTo(-7, -5); ctx.lineTo(7, -5); ctx.lineTo(10, 12); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#d6c5a3";
+    ctx.fillRect(-8, -5, 16, 4); ctx.strokeRect(-8, -5, 16, 4);
+    ctx.fillStyle = "#5c4033";
+    ctx.beginPath(); ctx.arc(0, -10, 4.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  } else if (type === "sellsword") {
+    // Mercenary with slung greatsword & gold clasp
+    ctx.strokeStyle = "#cbd5e1"; ctx.lineWidth = 2.6;
+    ctx.beginPath(); ctx.moveTo(-10, -13); ctx.lineTo(10, 11); ctx.stroke();
+    ctx.fillStyle = "#475569"; ctx.strokeStyle = ink; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.moveTo(-8, 12); ctx.lineTo(-6, -4); ctx.lineTo(6, -4); ctx.lineTo(8, 12); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#94a3b8";
+    ctx.beginPath(); ctx.arc(0, -9, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#facc15";
+    ctx.beginPath(); ctx.arc(0, -2, 2.2, 0, Math.PI * 2); ctx.fill();
+  } else {
+    // Overturned supply wagon
+    ctx.strokeStyle = ink; ctx.lineWidth = 1.6;
+    ctx.fillStyle = "#92400e";
+    ctx.fillRect(-12, -3, 16, 11); ctx.strokeRect(-12, -3, 16, 11);
+    ctx.fillStyle = "#5c3416";
+    ctx.beginPath(); ctx.arc(7, 4, 6.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = "#d4a752"; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(2, 4); ctx.lineTo(12, 4); ctx.moveTo(7, -1); ctx.lineTo(7, 9); ctx.stroke();
+  }
+
+  ctx.restore();
+}

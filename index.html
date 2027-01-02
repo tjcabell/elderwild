@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Elderwild — High Fantasy RPG</title>
-  <link rel="stylesheet" href="/static/styles.css?v=63" />
+  <link rel="stylesheet" href="/static/styles.css?v=73" />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&display=swap" />
 </head>
 <body>
@@ -88,7 +88,7 @@
     <!-- Leads Popover -->
     <div id="leads-pop" class="leads-pop hidden">
       <div class="pop-head">
-        <strong>Current Leads &amp; Rumors</strong>
+        <strong>Active Quests</strong>
         <button id="btn-leads-close" type="button" class="icon-btn">&times;</button>
       </div>
       <div id="leads-list" class="leads-list"></div>
@@ -251,8 +251,8 @@
             <div class="settings-scheme-desc">Q (NW) · E (NE) · A (W) · D (E) · Z (SW) · C (SE)</div>
           </button>
           <button type="button" class="settings-scheme-btn" data-move-scheme="wasd">
-            <div class="settings-scheme-title">WASD (Alternating N/S)</div>
-            <div class="settings-scheme-desc">W alternates NW↔NE · S alternates SW↔SE · A (W) · D (E)</div>
+            <div class="settings-scheme-title">WASD / Arrows (Alternating N/S)</div>
+            <div class="settings-scheme-desc">W/↑ alternates NW↔NE · S/↓ alternates SW↔SE · A/← (W) · D/→ (E)</div>
           </button>
         </div>
       </section>
@@ -282,7 +282,7 @@
     <div id="d20-verdict" class="d20-verdict"></div>
   </div>
 
-  <script type="module" src="/static/js/app.js?v=93"></script>
+  <script type="module" src="/static/js/app.js?v=111"></script>
 
   <div id="noticeboard-modal" class="nb-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="nb-title">
     <div class="nb-sheet">
@@ -301,6 +301,6 @@
       <div id="nb-leads" class="nb-leads"></div>
     </div>
   </div>
-  <script type="module" src="/static/js/alden.js?v=53"></script>
+  <script type="module" src="/static/js/alden.js?v=55"></script>
 </body>
 </html>

@@ -80,7 +80,8 @@ export function resolveMovementKey(rawKey, scheme = "qea", altState = null, canU
   if (scheme !== "wasd") {
     return ["q", "e", "a", "d", "z", "c"].includes(k) ? k : null;
   }
-  if (k === "a" || k === "d") return k;
+  if (k === "a" || k === "arrowleft") return "a";
+  if (k === "d" || k === "arrowright") return "d";
   const pickAlt = (pair, field) => {
     const state = altState || { northNext: 0, southNext: 0 };
     const prefIdx = (state[field] & 1) ? 1 : 0;
@@ -94,8 +95,8 @@ export function resolveMovementKey(rawKey, scheme = "qea", altState = null, canU
     state[field] = 1 - chosenIdx;
     return pair[chosenIdx];
   };
-  if (k === "w") return pickAlt(["q", "e"], "northNext");
-  if (k === "s") return pickAlt(["z", "c"], "southNext");
+  if (k === "w" || k === "arrowup") return pickAlt(["q", "e"], "northNext");
+  if (k === "s" || k === "arrowdown") return pickAlt(["z", "c"], "southNext");
   return null;
 }
 
@@ -125,8 +126,8 @@ export const STARTER_KITS = [
     stats: ["STR", "CON"],
     statLabel: "STR / CON",
     tag: "Frontline Tank",
-    gear: ["Plate Armor", "Iron Shortsword", "Oak Heater Shield"],
-    rule: "Max armor soak + shield protection. Built to hold the line.",
+    gear: ["Plate Armor", "Iron Broadsword", "Oak Heater Shield"],
+    rule: "Heavy Sword + Plate grants +1 Tank Soak & Tank hotbar. Pairs with shield.",
     bonusCopper: 0
   },
   {
@@ -138,7 +139,7 @@ export const STARTER_KITS = [
     statLabel: "DEX",
     tag: "Ranged Skirmisher",
     gear: ["Leather Armor", "Ash Shortbow"],
-    rule: "Range 3+ archery. Bows lock out the off-hand slot.",
+    rule: "Range 3+ archery (bows & crossbows). Leather/Cloak synergy (+1 ATK, +1 DMG) & Bow hotbar.",
     bonusCopper: 0
   },
   {
@@ -149,8 +150,8 @@ export const STARTER_KITS = [
     stats: ["STR", "DEX"],
     statLabel: "STR / DEX",
     tag: "Dual-Wield Striker",
-    gear: ["Chainmail", "Iron Shortsword ×2"],
-    rule: "Dual-wielding grants +2 ATK at the cost of a shield.",
+    gear: ["Chainmail", "Iron Longsword", "Iron Sabre"],
+    rule: "Dual-wield DPS (+2 ATK, +2 DMG) + Chainmail synergy (+1 ATK, +1 DMG) & Light Sword hotbar.",
     bonusCopper: 0
   },
   {
@@ -173,8 +174,8 @@ export const STARTER_KITS = [
     stats: ["STR"],
     statLabel: "STR",
     tag: "Two-Handed Bruiser",
-    gear: ["Chainmail", "Iron Greatsword"],
-    rule: "Two-handed weapon deals +2 heavy DMG. Locks off-hand.",
+    gear: ["Plate Armor", "Iron Greatsword"],
+    rule: "2H Greatsword + Plate grants +2 DMG, +1 Tank Soak & Heavy Sword hotbar. Locks off-hand.",
     bonusCopper: 0
   },
   {
@@ -186,7 +187,7 @@ export const STARTER_KITS = [
     statLabel: "DEX",
     tag: "Nimble Delver",
     gear: ["Leather Armor", "Steel Dirk ×2", "Venom & Tallow"],
-    rule: "DEX dual-daggers (+2 ATK) plus delve & ambush supplies.",
+    rule: "DEX dual-daggers (+2 ATK, +2 DMG) + Leather synergy (+1 ATK, +1 DMG) & Dagger hotbar.",
     bonusCopper: 0
   },
   {
@@ -198,21 +199,21 @@ export const STARTER_KITS = [
     statLabel: "Any (Flexible)",
     tag: "Blank Slate",
     gear: ["Traveler's Tunic", "Iron Dagger", "+15 GP & Salves"],
-    rule: "Start light with extra coin & heals — buy your own build in town.",
+    rule: "Start light with Dagger hotbar, extra coin & heals — buy any build in town.",
     bonusCopper: 1500
   }
 ];
 
 export const STARTING_SLOTS = {
-  Vanguard:       { armor: "Plate Armor",      leftHand: "Oak Heater Shield", rightHand: "Iron Shortsword", leftRing: "", rightRing: "", charm1: "", charm2: "", backpack: ["Travel Rations (+4 HP)"] },
+  Vanguard:       { armor: "Plate Armor",      leftHand: "Oak Heater Shield", rightHand: "Iron Broadsword", leftRing: "", rightRing: "", charm1: "", charm2: "", backpack: ["Travel Rations (+4 HP)"] },
   Marksman:       { armor: "Leather Armor",    leftHand: "",                  rightHand: "Ash Shortbow",    leftRing: "", rightRing: "", charm1: "", charm2: "", backpack: ["Travel Rations (+4 HP)"] },
-  Blademaster:    { armor: "Chainmail",        leftHand: "Iron Shortsword",   rightHand: "Iron Shortsword", leftRing: "", rightRing: "", charm1: "", charm2: "", backpack: ["Travel Rations (+4 HP)"] },
+  Blademaster:    { armor: "Chainmail",        leftHand: "Iron Sabre",        rightHand: "Iron Longsword",  leftRing: "", rightRing: "", charm1: "", charm2: "", backpack: ["Travel Rations (+4 HP)"] },
   Arcanist:       { armor: "Cloth Robe",       leftHand: "",                  rightHand: "Ash Wand",        leftRing: "", rightRing: "", charm1: "", charm2: "", backpack: ["Healing Salve (+4 HP)", "Travel Rations (+4 HP)"] },
-  "Heavy Hitter": { armor: "Chainmail",        leftHand: "",                  rightHand: "Iron Greatsword", leftRing: "", rightRing: "", charm1: "", charm2: "", backpack: ["Travel Rations (+4 HP)"] },
+  "Heavy Hitter": { armor: "Plate Armor",      leftHand: "",                  rightHand: "Iron Greatsword", leftRing: "", rightRing: "", charm1: "", charm2: "", backpack: ["Travel Rations (+4 HP)"] },
   Skirmisher:     { armor: "Leather Armor",    leftHand: "Steel Dirk",        rightHand: "Steel Dirk",      leftRing: "", rightRing: "", charm1: "", charm2: "", backpack: ["Venom Coating", "Tallow Oil", "Travel Rations (+4 HP)"] },
   Wayfarer:       { armor: "Traveler's Tunic", leftHand: "",                  rightHand: "Iron Dagger",     leftRing: "", rightRing: "", charm1: "", charm2: "", backpack: ["Healing Salve (+4 HP) x2", "Travel Rations (+4 HP)"] },
   // Legacy aliases
-  Warrior: { armor: "Plate Armor",      leftHand: "Oak Heater Shield", rightHand: "Iron Shortsword", leftRing: "", rightRing: "", charm1: "", charm2: "", backpack: ["Travel Rations (+4 HP)"] },
+  Warrior: { armor: "Plate Armor",      leftHand: "Oak Heater Shield", rightHand: "Iron Broadsword", leftRing: "", rightRing: "", charm1: "", charm2: "", backpack: ["Travel Rations (+4 HP)"] },
   Scout:   { armor: "Leather Armor",    leftHand: "",                  rightHand: "Ash Shortbow",    leftRing: "", rightRing: "", charm1: "", charm2: "", backpack: ["Travel Rations (+4 HP)"] },
   Wizard:  { armor: "Cloth Robe",       leftHand: "",                  rightHand: "Ash Wand",        leftRing: "", rightRing: "", charm1: "", charm2: "", backpack: ["Healing Salve (+4 HP)", "Travel Rations (+4 HP)"] },
   Knave:   { armor: "Leather Armor",    leftHand: "Steel Dirk",        rightHand: "Steel Dirk",      leftRing: "", rightRing: "", charm1: "", charm2: "", backpack: ["Travel Rations (+4 HP)"] }
@@ -378,14 +379,15 @@ export function getEffectiveStat(stat, charObj = store.character) {
 }
 
 export function getDefenseBreakdown(charObj = store.character) {
-  if (!charObj?.slots) return { armor: 0, shield: 0, ward: 0, total: 0 };
+  if (!charObj?.slots) return { armor: 0, shield: 0, ward: 0, tankSynergy: 0, total: 0 };
   const sl = charObj.slots;
   let armor = 0;
+  let isPlate = false;
   if (sl.armor) {
     const aName = String(sl.armor).toLowerCase();
     const lvl = parseItemBonus(sl.armor)?.val ?? 0;
     let tierBase = 1;
-    if (/\b(plate|full\s*plate|half\s*plate|brigandine)\b/.test(aName)) tierBase = 3;
+    if (/\b(plate|full\s*plate|half\s*plate|brigandine)\b/.test(aName)) { tierBase = 3; isPlate = true; }
     else if (/\b(chainmail|chain|scale|mail|hauberk)\b/.test(aName)) tierBase = 2;
     else if (/\b(cloth|robe|tunic|cloak|vestment)\b/.test(aName)) tierBase = 0;
     else tierBase = 1; // Leather / Gambeson / Doublet / Hide
@@ -399,11 +401,14 @@ export function getDefenseBreakdown(charObj = store.character) {
     }
   }
   const ward = (charObj.ward && charObj.ward.hits > 0) ? Math.max(0, charObj.ward.soak || 0) : 0;
+  let tankSynergy = 0;
   if (hasWandEquipped(charObj)) {
     armor = 0;
     shield = 0;
+  } else if (isPlate && hasHeavySwordEquipped(charObj)) {
+    tankSynergy = 1;
   }
-  return { armor, shield, ward, total: armor + shield + ward };
+  return { armor, shield, ward, tankSynergy, total: armor + shield + ward + tankSynergy };
 }
 
 export function getMaxSoak(charObj = store.character) {
@@ -484,6 +489,7 @@ export function loadState() {
     const parsed = JSON.parse(raw);
     if (!parsed.character) return false;
     store.character = normalizeCharacter(parsed.character);
+    enforceWeaponExclusivity(store.character, "rightHand");
     store.homeBase = parsed.homeBase && typeof parsed.homeBase === "object" ? parsed.homeBase : null;
     store.atlasState = parsed.atlasState && parsed.atlasState.nodes ? parsed.atlasState : defaultAtlas();
     if (store.homeBase && !store.homeBase.packed && typeof store.homeBase.q === "number" && typeof store.homeBase.r === "number") {
@@ -772,6 +778,40 @@ export function awardXP(amount, reason = "") {
       const _after = Math.floor(_ws.xp / WAND_XP_PER_SPELL);
       if (_after > _before && _ws.learned.length < SPELL_DEFS.length && typeof window !== "undefined") {
         window.dispatchEvent(new CustomEvent("elderwild-wand-spell-ready", { detail: { xp: _ws.xp } }));
+      }
+    } else if (_wc && _gain > 0) {
+      const _eq = getEquippedWeaponType(_wc);
+      if (_eq === "heavy_sword" || _eq === "light_sword") {
+        const _ss = ensureSwordSkill(_wc, _eq);
+        const _pool = getSwordTechPool(_eq);
+        const _before = Math.floor(_ss.xp / SWORD_XP_PER_TECH);
+        _ss.xp += _gain;
+        const _after = Math.floor(_ss.xp / SWORD_XP_PER_TECH);
+        if (_after > _before && _ss.learned.length < _pool.length && typeof window !== "undefined") {
+          window.dispatchEvent(new CustomEvent("elderwild-sword-tech-ready", {
+            detail: { style: _eq, label: _eq === "heavy_sword" ? "Heavy Sword" : "Light Sword", xp: _ss.xp }
+          }));
+        }
+      } else if (_eq === "bow") {
+        const _bs = ensureBowSkill(_wc);
+        const _before = Math.floor(_bs.xp / BOW_XP_PER_TECH);
+        _bs.xp += _gain;
+        const _after = Math.floor(_bs.xp / BOW_XP_PER_TECH);
+        if (_after > _before && _bs.learned.length < BOW_TECH_DEFS.length && typeof window !== "undefined") {
+          window.dispatchEvent(new CustomEvent("elderwild-bow-tech-ready", {
+            detail: { xp: _bs.xp }
+          }));
+        }
+      } else if (_eq === "dagger") {
+        const _ds = ensureDaggerSkill(_wc);
+        const _before = Math.floor(_ds.xp / DAGGER_XP_PER_TECH);
+        _ds.xp += _gain;
+        const _after = Math.floor(_ds.xp / DAGGER_XP_PER_TECH);
+        if (_after > _before && _ds.learned.length < DAGGER_TECH_DEFS.length && typeof window !== "undefined") {
+          window.dispatchEvent(new CustomEvent("elderwild-dagger-tech-ready", {
+            detail: { xp: _ds.xp }
+          }));
+        }
       }
     }
   } catch {}
@@ -1309,12 +1349,12 @@ export function getStoryStallMeta(gate = store.chapterGate) {
     return { tier: 0, steps, label: "Focused", color: "#4ade80", leaveMult: 1.0, decayStep: 0, decayAmt: 0 };
   }
   if (steps <= 28) {
-    return { tier: 1, steps, label: "Restless", color: "#fde047", leaveMult: 1.6, decayStep: 4, decayAmt: 2 };
+    return { tier: 1, steps, label: "Restless", color: "#fde047", leaveMult: 1.6, decayStep: 8, decayAmt: 1 };
   }
   if (steps <= 42) {
-    return { tier: 2, steps, label: "Impatient", color: "#fb923c", leaveMult: 2.6, decayStep: 3, decayAmt: 3 };
+    return { tier: 2, steps, label: "Impatient", color: "#fb923c", leaveMult: 2.6, decayStep: 4, decayAmt: 1 };
   }
-  return { tier: 3, steps, label: "Losing Faith", color: "#f87171", leaveMult: 4.0, decayStep: 2, decayAmt: 4 };
+  return { tier: 3, steps, label: "Losing Faith", color: "#f87171", leaveMult: 4.0, decayStep: 2, decayAmt: 1 };
 }
 
 export function resetChapterStall(loyaltyBoost = 0) {
@@ -1837,4 +1877,517 @@ export function setPreparedSpell(slotIdx, spellId, charObj = store.character) {
   return true;
 }
 // === END WAND SKILL & SPELLBOOK ===
+
+// === BEGIN WEAPON EXCLUSIVITY & SWORD MASTERY ===
+const _SHIELD_UTIL_RE = /\b(shield|buckler|targe|aegis|kite|quiver|lantern|torch|spellbook|tome|grimoire)\b/i;
+const _WAND_RE = /\bwand\b/i;
+const _BOW_RE = /\b(bow|shortbow|longbow|crossbow|sling)\b/i;
+const _HEAVY_SWORD_RE = /\b(broadsword|greatsword|claymore|bastard\s*sword|battleaxe|greataxe|warhammer|halberd|maul|pike|glaive|mace|morningstar|flail|hammer|axe)\b/i;
+const _DAGGER_RE = /\b(dagger|dirk|knife|stiletto)\b/i;
+const _LIGHT_SWORD_RE = /\b(longsword|sabre|saber|shortsword|scimitar|falchion|cutlass|gladius|rapier|messer|blade|sword|spear|lance|hatchet|club|staff|quarterstaff|javelin)\b/i;
+const _TWO_HAND_RE = /\b(bow|shortbow|longbow|crossbow|greatsword|battleaxe|greataxe|warhammer|halberd|claymore|maul|pike|glaive|two-handed)\b/i;
+
+export function getWeaponCategory(itemName) {
+  const s = String(itemName || "").trim();
+  if (!s) return null;
+  if (_SHIELD_UTIL_RE.test(s)) return null;
+  if (_WAND_RE.test(s)) return "wand";
+  if (_BOW_RE.test(s)) return "bow";
+  if (_HEAVY_SWORD_RE.test(s)) return "heavy_sword";
+  if (_DAGGER_RE.test(s)) return "dagger";
+  if (_LIGHT_SWORD_RE.test(s)) return "light_sword";
+  return null;
+}
+
+export function isTwoHandedWeapon(itemName) {
+  return _TWO_HAND_RE.test(String(itemName || ""));
+}
+
+export function canHandsCoexist(itemA, itemB) {
+  const a = String(itemA || "").trim();
+  const b = String(itemB || "").trim();
+  if (!a || !b) return true;
+  if (isTwoHandedWeapon(a) || isTwoHandedWeapon(b)) return false;
+  const catA = getWeaponCategory(a);
+  const catB = getWeaponCategory(b);
+  if (catA && catB && catA !== catB) return false;
+  if (catA === "wand" && catB === "wand") return false;
+  if (catA === "heavy_sword" && catB === "heavy_sword") return false;
+  return true;
+}
+
+export function getEquippedWeaponType(charObj = store.character) {
+  const sl = charObj?.slots;
+  if (!sl) return "none";
+  const cats = [getWeaponCategory(sl.rightHand), getWeaponCategory(sl.leftHand)];
+  if (cats.includes("wand")) return "wand";
+  if (cats.includes("bow")) return "bow";
+  if (cats.includes("heavy_sword")) return "heavy_sword";
+  if (cats.includes("dagger")) return "dagger";
+  if (cats.includes("light_sword")) return "light_sword";
+  return "none";
+}
+
+export function hasDaggerEquipped(charObj = store.character) {
+  return getEquippedWeaponType(charObj) === "dagger";
+}
+
+export function hasHeavySwordEquipped(charObj = store.character) {
+  return getEquippedWeaponType(charObj) === "heavy_sword";
+}
+
+export function hasLightSwordEquipped(charObj = store.character) {
+  return getEquippedWeaponType(charObj) === "light_sword";
+}
+
+export function hasMeleeWeaponEquipped(charObj = store.character) {
+  const eq = getEquippedWeaponType(charObj);
+  return eq === "heavy_sword" || eq === "light_sword";
+}
+
+export function enforceWeaponExclusivity(charObj = store.character, preferredHand = "rightHand") {
+  const sl = charObj?.slots;
+  if (!sl) return { changed: false, unequipped: [] };
+  if (canHandsCoexist(sl.leftHand, sl.rightHand)) return { changed: false, unequipped: [] };
+  const dropHand = preferredHand === "leftHand" ? "rightHand" : "leftHand";
+  const item = String(sl[dropHand] || "").trim();
+  if (!item) return { changed: false, unequipped: [] };
+  if (!Array.isArray(sl.backpack)) sl.backpack = Array(BACKPACK_SIZE).fill("");
+  const openIdx = sl.backpack.findIndex((x) => !x || !String(x).trim());
+  if (openIdx !== -1) {
+    sl.backpack[openIdx] = item;
+  }
+  sl[dropHand] = "";
+  return { changed: true, unequipped: [item] };
+}
+
+export function equipHandItemSafely(charObj, targetKey, newItem, sourcePackIdx = -1) {
+  const c = charObj || store.character;
+  if (!c) return { ok: false, reason: "No active character." };
+  if (targetKey !== "leftHand" && targetKey !== "rightHand") {
+    return { ok: false, reason: "Invalid hand slot." };
+  }
+  const sl = c.slots || (c.slots = {});
+  if (!Array.isArray(sl.backpack)) sl.backpack = Array(BACKPACK_SIZE).fill("");
+  const otherKey = targetKey === "leftHand" ? "rightHand" : "leftHand";
+  const rawNew = String(newItem || "").trim();
+  if (!rawNew) return { ok: false, reason: "Nothing to equip." };
+  const parsed = parseStackItem(rawNew);
+  const itemToEquip = parsed.base || rawNew;
+  const curTarget = String(sl[targetKey] || "").trim();
+  const curOther = String(sl[otherKey] || "").trim();
+  const conflicts = Boolean(curOther && !canHandsCoexist(itemToEquip, curOther));
+  const unequipped = [];
+
+  if (sourcePackIdx >= 0) {
+    const isStackSplit = parsed.count > 1;
+    if (isStackSplit) {
+      const needed = (curTarget ? 1 : 0) + (conflicts ? 1 : 0);
+      const empties = [];
+      for (let i = 0; i < sl.backpack.length; i++) {
+        if (i !== sourcePackIdx && (!sl.backpack[i] || !String(sl.backpack[i]).trim())) empties.push(i);
+      }
+      if (empties.length < needed) {
+        return { ok: false, reason: "Free a backpack slot first — equipping this unhands your other item." };
+      }
+      sl.backpack[sourcePackIdx] = formatStackItem(itemToEquip, parsed.count - 1);
+      if (curTarget) {
+        sl.backpack[empties.shift()] = curTarget;
+        unequipped.push(curTarget);
+      }
+      if (conflicts) {
+        sl.backpack[empties.shift()] = curOther;
+        sl[otherKey] = "";
+        unequipped.push(curOther);
+      }
+      sl[targetKey] = itemToEquip;
+      return { ok: true, targetKey, unequipped };
+    }
+
+    if (conflicts) {
+      if (!curTarget) {
+        // Direct swap: put conflicting off-hand into the vacated backpack slot
+        sl.backpack[sourcePackIdx] = curOther;
+        sl[otherKey] = "";
+        sl[targetKey] = itemToEquip;
+        unequipped.push(curOther);
+        return { ok: true, targetKey, unequipped };
+      }
+      const openIdx = sl.backpack.findIndex((x, bi) => bi !== sourcePackIdx && (!x || !String(x).trim()));
+      if (openIdx === -1) {
+        return { ok: false, reason: "Free a backpack slot first — equipping this unhands your off-hand item." };
+      }
+      sl.backpack[openIdx] = curOther;
+      sl[otherKey] = "";
+      unequipped.push(curOther);
+      sl.backpack[sourcePackIdx] = curTarget;
+      unequipped.push(curTarget);
+      sl[targetKey] = itemToEquip;
+      return { ok: true, targetKey, unequipped };
+    }
+
+    sl.backpack[sourcePackIdx] = curTarget;
+    if (curTarget) unequipped.push(curTarget);
+    sl[targetKey] = itemToEquip;
+    return { ok: true, targetKey, unequipped };
+  }
+
+  // sourcePackIdx === -1 (equipping fresh loot)
+  const empties = [];
+  for (let i = 0; i < sl.backpack.length; i++) {
+    if (!sl.backpack[i] || !String(sl.backpack[i]).trim()) empties.push(i);
+  }
+  const needed = (curTarget ? 1 : 0) + (conflicts ? 1 : 0);
+  if (empties.length < needed) {
+    return {
+      ok: false,
+      prevItem: curTarget || curOther,
+      reason: conflicts
+        ? `Bag is full — drop an item to stash ${curTarget ? `${curTarget} & ${curOther}` : curOther} before equipping ${itemToEquip}.`
+        : `Bag is full — drop an item to stash ${curTarget} before equipping ${itemToEquip}.`,
+    };
+  }
+  if (curTarget) {
+    sl.backpack[empties.shift()] = curTarget;
+    unequipped.push(curTarget);
+  }
+  if (conflicts) {
+    sl.backpack[empties.shift()] = curOther;
+    sl[otherKey] = "";
+    unequipped.push(curOther);
+  }
+  sl[targetKey] = itemToEquip;
+  return { ok: true, targetKey, unequipped };
+}
+
+export const SWORD_XP_PER_TECH = 250;
+export const HEAVY_SWORD_TECH_IDS = ["crush", "stun", "battle_cry", "whirlwind", "iron_guard", "sunder"];
+export const LIGHT_SWORD_TECH_IDS = ["rush", "whirlwind", "rend", "execute", "hamstring", "flurry"];
+
+export const SWORD_TECH_DEFS = [
+  { id: "rush", name: "Rush", cat: "mobility", icon: "⚡", target: "hex", range: 3, cd: 2, freeAction: true, starter: true, styles: ["light_sword"], fxStyle: "sword_rush",
+    desc: "Free move up to 3 hexes to an open tile without ending your turn — attack right after! (2r CD)" },
+  { id: "whirlwind", name: "Whirlwind", cat: "offense", icon: "🌀", target: "self_aoe", range: 1, cd: 3, freeAction: false, starter: true, styles: ["heavy_sword", "light_sword"], fxStyle: "sword_whirlwind",
+    desc: "Sweeping 360° blade arc hitting every adjacent enemy around you. (3r CD)" },
+  { id: "rend", name: "Rend", cat: "offense", icon: "🩸", target: "enemy", range: 1, cd: 2, freeAction: false, starter: false, styles: ["light_sword"], fxStyle: "sword_rend",
+    desc: "Vicious slash dealing weapon damage plus Bleed over 2 rounds. (2r CD)" },
+  { id: "execute", name: "Execute", cat: "offense", icon: "☠️", target: "enemy", range: 1, cd: 2, freeAction: false, starter: false, styles: ["light_sword"], fxStyle: "sword_execute",
+    desc: "Finishing blow dealing double damage to foes below 50% HP. (2r CD)" },
+  { id: "crush", name: "Crush", cat: "offense", icon: "💥", target: "enemy", range: 1, cd: 2, freeAction: false, starter: true, styles: ["heavy_sword"], fxStyle: "sword_crush",
+    desc: "Heavy overhead smash (-2 ATK, +4 DMG) that shatters defenses. (2r CD)" },
+  { id: "stun", name: "Stun", cat: "control", icon: "💫", target: "enemy", range: 1, cd: 3, freeAction: false, starter: true, styles: ["heavy_sword"], fxStyle: "sword_stun",
+    desc: "Pommel smash dealing light damage, knocking foe back 1 hex, and stunning them for 1 turn. (3r CD)" },
+  { id: "hamstring", name: "Hamstring", cat: "control", icon: "⛓️", target: "enemy", range: 1, cd: 2, freeAction: false, starter: false, styles: ["light_sword"], fxStyle: "sword_hamstring",
+    desc: "Low leg-slash dealing weapon damage and rooting the target in place for 2 rounds. (2r CD)" },
+  { id: "battle_cry", name: "Battle Cry", cat: "party", icon: "🔥", target: "party", range: 0, cd: 4, freeAction: true, starter: false, styles: ["heavy_sword"], fxStyle: "sword_battle_cry",
+    desc: "Free rally cry granting you and all companions +2 Attack Damage for 2 rounds. (4r CD)" },
+  { id: "iron_guard", name: "Iron Guard", cat: "defense", icon: "🛡️", target: "self", range: 0, cd: 3, freeAction: true, starter: false, styles: ["heavy_sword"], fxStyle: "sword_iron_guard",
+    desc: "Free defensive stance restoring +2 Soak and granting +2 DEF for 2 rounds. (3r CD)" },
+  { id: "sunder", name: "Sunder", cat: "offense", icon: "🪓", target: "enemy", range: 1, cd: 2, freeAction: false, starter: false, styles: ["heavy_sword"], fxStyle: "sword_sunder",
+    desc: "Armor-splitting blow (+2 DMG) that reduces target DEF by 3 for 2 rounds. (2r CD)" },
+  { id: "flurry", name: "Flurry", cat: "offense", icon: "✨", target: "enemy", range: 1, cd: 2, freeAction: false, starter: false, styles: ["light_sword"], fxStyle: "sword_flurry",
+    desc: "Rapid twin-blade combo delivering two swift strikes against an adjacent foe. (2r CD)" },
+];
+
+export const SWORD_TECH_BY_ID = Object.fromEntries(SWORD_TECH_DEFS.map((t) => [t.id, t]));
+
+export function getSwordTechPool(style = "light_sword") {
+  const ids = style === "heavy_sword" ? HEAVY_SWORD_TECH_IDS : LIGHT_SWORD_TECH_IDS;
+  return ids.map((id) => SWORD_TECH_BY_ID[id]).filter(Boolean);
+}
+
+function _resolveSwordStyle(charObj, style) {
+  if (style === "heavy_sword" || style === "light_sword") return style;
+  const eq = getEquippedWeaponType(charObj);
+  return eq === "heavy_sword" ? "heavy_sword" : "light_sword";
+}
+
+export function ensureSwordSkill(charObj = store.character, style = null) {
+  const st = _resolveSwordStyle(charObj, style);
+  const isHeavy = st === "heavy_sword";
+  const field = isHeavy ? "heavySwordSkill" : "lightSwordSkill";
+  const defaults = isHeavy ? ["crush", "stun"] : ["rush", "whirlwind"];
+  const allowed = new Set(isHeavy ? HEAVY_SWORD_TECH_IDS : LIGHT_SWORD_TECH_IDS);
+
+  if (!charObj) return { xp: 0, learned: [...defaults], prepared: [...defaults, "", ""] };
+  if (!charObj[field] || typeof charObj[field] !== "object") {
+    charObj[field] = { xp: 0, learned: [...defaults], prepared: [...defaults, "", ""] };
+  }
+  const ss = charObj[field];
+  ss.xp = Math.max(0, Math.floor(Number(ss.xp) || 0));
+  if (!Array.isArray(ss.learned)) ss.learned = [...defaults];
+  for (const tid of defaults) {
+    if (!ss.learned.includes(tid)) ss.learned.unshift(tid);
+  }
+  ss.learned = [...new Set(ss.learned.filter((id) => allowed.has(id) && Boolean(SWORD_TECH_BY_ID[id])))];
+  if (!Array.isArray(ss.prepared)) ss.prepared = [...defaults, "", ""];
+  while (ss.prepared.length < 4) ss.prepared.push("");
+  ss.prepared = ss.prepared.slice(0, 4).map((id) => (id && ss.learned.includes(id) ? id : ""));
+  return ss;
+}
+
+export function getSwordSkillInfo(charObj = store.character, style = null) {
+  const st = _resolveSwordStyle(charObj, style);
+  const pool = getSwordTechPool(st);
+  const ss = ensureSwordSkill(charObj, st);
+  const starterCount = 2;
+  const maxTechs = pool.length;
+  const unlocksEarned = Math.floor(ss.xp / SWORD_XP_PER_TECH);
+  const totalAllowed = Math.min(maxTechs, starterCount + unlocksEarned);
+  const unlocksAvailable = Math.max(0, totalAllowed - ss.learned.length);
+  const allLearned = ss.learned.length >= maxTechs;
+  const nextThreshold = allLearned ? ss.xp : (unlocksEarned + 1) * SWORD_XP_PER_TECH;
+  const prevThreshold = unlocksEarned * SWORD_XP_PER_TECH;
+  const pct = allLearned ? 100 : Math.min(100, Math.max(0, ((ss.xp - prevThreshold) / SWORD_XP_PER_TECH) * 100));
+  return {
+    style: st,
+    pool,
+    xp: ss.xp,
+    learned: ss.learned,
+    prepared: ss.prepared,
+    unlocksEarned,
+    unlocksAvailable,
+    allLearned,
+    nextThreshold,
+    xpIntoLevel: ss.xp - prevThreshold,
+    pct,
+  };
+}
+
+export function learnSwordTech(techId, charObj = store.character, style = null) {
+  const st = _resolveSwordStyle(charObj, style);
+  const allowed = st === "heavy_sword" ? HEAVY_SWORD_TECH_IDS : LIGHT_SWORD_TECH_IDS;
+  if (!charObj || !SWORD_TECH_BY_ID[techId] || !allowed.includes(techId)) return false;
+  const info = getSwordSkillInfo(charObj, st);
+  if (info.unlocksAvailable <= 0) return false;
+  if (info.learned.includes(techId)) return false;
+  const ss = ensureSwordSkill(charObj, st);
+  ss.learned.push(techId);
+  const openIdx = ss.prepared.findIndex((x) => !x);
+  if (openIdx !== -1) ss.prepared[openIdx] = techId;
+  saveState();
+  return true;
+}
+
+export function setPreparedSwordTech(slotIdx, techId, charObj = store.character, style = null) {
+  const st = _resolveSwordStyle(charObj, style);
+  if (!charObj) return false;
+  const idx = Number(slotIdx);
+  if (!Number.isInteger(idx) || idx < 0 || idx > 3) return false;
+  const ss = ensureSwordSkill(charObj, st);
+  if (!techId) {
+    ss.prepared[idx] = "";
+    saveState();
+    return true;
+  }
+  if (!ss.learned.includes(techId)) return false;
+  const existingIdx = ss.prepared.indexOf(techId);
+  if (existingIdx !== -1 && existingIdx !== idx) {
+    ss.prepared[existingIdx] = ss.prepared[idx] || "";
+  }
+  ss.prepared[idx] = techId;
+  saveState();
+  return true;
+}
+// === END WEAPON EXCLUSIVITY & SWORD MASTERY ===
+
+// === BEGIN BOW & CROSSBOW MASTERY ===
+export const BOW_XP_PER_TECH = 250;
+
+export const BOW_TECH_DEFS = [
+  { id: "aimed_shot", name: "Aimed Shot", cat: "offense", icon: "🎯", target: "enemy", cd: 2, freeAction: false, starter: true, fxStyle: "bow_aimed",
+    desc: "Precision shot (+3 ATK, +2 DMG) that ignores target cover. (2r CD)" },
+  { id: "backstep", name: "Backstep", cat: "mobility", icon: "💨", target: "hex", range: 2, cd: 2, freeAction: true, starter: true, fxStyle: "bow_backstep",
+    desc: "Free tactical retreat up to 2 hexes to an open tile without ending your turn — shoot right after! (2r CD)" },
+  { id: "pinning_shot", name: "Pinning Shot", cat: "control", icon: "📌", target: "enemy", cd: 2, freeAction: false, starter: false, fxStyle: "bow_pin",
+    desc: "Barbed shaft/bolt dealing weapon damage and rooting the target in place for 2 rounds. (2r CD)" },
+  { id: "volley", name: "Volley", cat: "offense", icon: "🏹", target: "aoe", cd: 3, freeAction: false, starter: false, fxStyle: "bow_volley",
+    desc: "Rains arrows/bolts on a target hex and every living enemy adjacent to it. (3r CD)" },
+  { id: "piercing_shot", name: "Piercing Shot", cat: "offense", icon: "💠", target: "enemy", cd: 2, freeAction: false, starter: false, fxStyle: "bow_pierce",
+    desc: "High-velocity shot (+1 ATK, +4 DMG) that pierces target cover and armor. (2r CD)" },
+  { id: "poison_arrow", name: "Poison Arrow", cat: "offense", icon: "☠️", target: "enemy", cd: 2, freeAction: false, starter: false, fxStyle: "bow_poison",
+    desc: "Venom-tipped shot dealing weapon damage plus Poison over 2 rounds. (2r CD)" },
+];
+
+export const BOW_TECH_BY_ID = Object.fromEntries(BOW_TECH_DEFS.map((t) => [t.id, t]));
+
+export function hasBowEquipped(charObj = store.character) {
+  return getEquippedWeaponType(charObj) === "bow";
+}
+
+export function ensureBowSkill(charObj = store.character) {
+  const defaults = ["aimed_shot", "backstep"];
+  if (!charObj) return { xp: 0, learned: [...defaults], prepared: [...defaults, "", ""] };
+  if (!charObj.bowSkill || typeof charObj.bowSkill !== "object") {
+    charObj.bowSkill = { xp: 0, learned: [...defaults], prepared: [...defaults, "", ""] };
+  }
+  const bs = charObj.bowSkill;
+  bs.xp = Math.max(0, Math.floor(Number(bs.xp) || 0));
+  if (!Array.isArray(bs.learned)) bs.learned = [...defaults];
+  for (const tid of defaults) {
+    if (!bs.learned.includes(tid)) bs.learned.unshift(tid);
+  }
+  bs.learned = [...new Set(bs.learned.filter((id) => Boolean(BOW_TECH_BY_ID[id])))];
+  if (!Array.isArray(bs.prepared)) bs.prepared = [...defaults, "", ""];
+  while (bs.prepared.length < 4) bs.prepared.push("");
+  bs.prepared = bs.prepared.slice(0, 4).map((id) => (id && bs.learned.includes(id) ? id : ""));
+  return bs;
+}
+
+export function getBowSkillInfo(charObj = store.character) {
+  const bs = ensureBowSkill(charObj);
+  const starterCount = 2;
+  const maxTechs = BOW_TECH_DEFS.length;
+  const unlocksEarned = Math.floor(bs.xp / BOW_XP_PER_TECH);
+  const totalAllowed = Math.min(maxTechs, starterCount + unlocksEarned);
+  const unlocksAvailable = Math.max(0, totalAllowed - bs.learned.length);
+  const allLearned = bs.learned.length >= maxTechs;
+  const nextThreshold = allLearned ? bs.xp : (unlocksEarned + 1) * BOW_XP_PER_TECH;
+  const prevThreshold = unlocksEarned * BOW_XP_PER_TECH;
+  const pct = allLearned ? 100 : Math.min(100, Math.max(0, ((bs.xp - prevThreshold) / BOW_XP_PER_TECH) * 100));
+  return {
+    pool: BOW_TECH_DEFS,
+    xp: bs.xp,
+    learned: bs.learned,
+    prepared: bs.prepared,
+    unlocksEarned,
+    unlocksAvailable,
+    allLearned,
+    nextThreshold,
+    xpIntoLevel: bs.xp - prevThreshold,
+    pct,
+  };
+}
+
+export function learnBowTech(techId, charObj = store.character) {
+  if (!charObj || !BOW_TECH_BY_ID[techId]) return false;
+  const info = getBowSkillInfo(charObj);
+  if (info.unlocksAvailable <= 0) return false;
+  if (info.learned.includes(techId)) return false;
+  const bs = ensureBowSkill(charObj);
+  bs.learned.push(techId);
+  const openIdx = bs.prepared.findIndex((x) => !x);
+  if (openIdx !== -1) bs.prepared[openIdx] = techId;
+  saveState();
+  return true;
+}
+
+export function setPreparedBowTech(slotIdx, techId, charObj = store.character) {
+  if (!charObj) return false;
+  const idx = Number(slotIdx);
+  if (!Number.isInteger(idx) || idx < 0 || idx > 3) return false;
+  const bs = ensureBowSkill(charObj);
+  if (!techId) {
+    bs.prepared[idx] = "";
+    saveState();
+    return true;
+  }
+  if (!bs.learned.includes(techId)) return false;
+  const existingIdx = bs.prepared.indexOf(techId);
+  if (existingIdx !== -1 && existingIdx !== idx) {
+    bs.prepared[existingIdx] = bs.prepared[idx] || "";
+  }
+  bs.prepared[idx] = techId;
+  saveState();
+  return true;
+}
+// === END BOW & CROSSBOW MASTERY ===
+
+// === BEGIN DAGGER & SKIRMISHER MASTERY ===
+export const DAGGER_XP_PER_TECH = 250;
+
+export const DAGGER_TECH_DEFS = [
+  { id: "shadowstep", name: "Shadowstep", cat: "mobility", icon: "🌑", target: "hex", range: 3, cd: 2, freeAction: true, starter: true, fxStyle: "dagger_shadowstep",
+    desc: "Free shadow blink up to 3 hexes to an open tile without ending your turn — strike right after! (2r CD)" },
+  { id: "backstab", name: "Backstab", cat: "offense", icon: "🗡️", target: "enemy", range: 1, cd: 2, freeAction: false, starter: true, fxStyle: "dagger_backstab",
+    desc: "Precision strike (+2 ATK); +50% damage when flanking, surprising, or veiled in Smoke Bomb. (2r CD)" },
+  { id: "throwing_knives", name: "Throwing Knives", cat: "offense", icon: "🔪", target: "enemy", range: 3, cd: 2, freeAction: false, starter: false, fxStyle: "dagger_throw",
+    desc: "Quick ranged knife toss up to 3 hexes with line of sight. (2r CD)" },
+  { id: "smoke_bomb", name: "Smoke Bomb", cat: "defense", icon: "🌫️", target: "self", range: 0, cd: 3, freeAction: true, starter: false, fxStyle: "dagger_smoke",
+    desc: "Free smoke veil granting +3 DEF for 2 rounds and empowering Backstab. (3r CD)" },
+  { id: "envenom", name: "Envenom", cat: "buff", icon: "☠️", target: "self", range: 0, cd: 3, freeAction: true, starter: false, fxStyle: "dagger_envenom",
+    desc: "Free blade coating for 2 rounds: weapon hits deal +2 DMG and inflict Poison (2r). (3r CD)" },
+  { id: "eviscerate", name: "Eviscerate", cat: "offense", icon: "🩸", target: "enemy", range: 1, cd: 2, freeAction: false, starter: false, fxStyle: "dagger_eviscerate",
+    desc: "Brutal finisher dealing double damage to Poisoned, Bleeding, Rooted, Stunned, Frozen, or Feared foes. (2r CD)" },
+];
+
+export const DAGGER_TECH_BY_ID = Object.fromEntries(DAGGER_TECH_DEFS.map((t) => [t.id, t]));
+
+export function ensureDaggerSkill(charObj = store.character) {
+  const defaults = ["shadowstep", "backstab"];
+  if (!charObj) return { xp: 0, learned: [...defaults], prepared: [...defaults, "", ""] };
+  if (!charObj.daggerSkill || typeof charObj.daggerSkill !== "object") {
+    charObj.daggerSkill = { xp: 0, learned: [...defaults], prepared: [...defaults, "", ""] };
+  }
+  const ds = charObj.daggerSkill;
+  ds.xp = Math.max(0, Math.floor(Number(ds.xp) || 0));
+  if (!Array.isArray(ds.learned)) ds.learned = [...defaults];
+  for (const tid of defaults) {
+    if (!ds.learned.includes(tid)) ds.learned.unshift(tid);
+  }
+  ds.learned = [...new Set(ds.learned.filter((id) => Boolean(DAGGER_TECH_BY_ID[id])))];
+  if (!Array.isArray(ds.prepared)) ds.prepared = [...defaults, "", ""];
+  while (ds.prepared.length < 4) ds.prepared.push("");
+  ds.prepared = ds.prepared.slice(0, 4).map((id) => (id && ds.learned.includes(id) ? id : ""));
+  return ds;
+}
+
+export function getDaggerSkillInfo(charObj = store.character) {
+  const ds = ensureDaggerSkill(charObj);
+  const starterCount = 2;
+  const maxTechs = DAGGER_TECH_DEFS.length;
+  const unlocksEarned = Math.floor(ds.xp / DAGGER_XP_PER_TECH);
+  const totalAllowed = Math.min(maxTechs, starterCount + unlocksEarned);
+  const unlocksAvailable = Math.max(0, totalAllowed - ds.learned.length);
+  const allLearned = ds.learned.length >= maxTechs;
+  const nextThreshold = allLearned ? ds.xp : (unlocksEarned + 1) * DAGGER_XP_PER_TECH;
+  const prevThreshold = unlocksEarned * DAGGER_XP_PER_TECH;
+  const pct = allLearned ? 100 : Math.min(100, Math.max(0, ((ds.xp - prevThreshold) / DAGGER_XP_PER_TECH) * 100));
+  return {
+    pool: DAGGER_TECH_DEFS,
+    xp: ds.xp,
+    learned: ds.learned,
+    prepared: ds.prepared,
+    unlocksEarned,
+    unlocksAvailable,
+    allLearned,
+    nextThreshold,
+    xpIntoLevel: ds.xp - prevThreshold,
+    pct,
+  };
+}
+
+export function learnDaggerTech(techId, charObj = store.character) {
+  if (!charObj || !DAGGER_TECH_BY_ID[techId]) return false;
+  const info = getDaggerSkillInfo(charObj);
+  if (info.unlocksAvailable <= 0) return false;
+  if (info.learned.includes(techId)) return false;
+  const ds = ensureDaggerSkill(charObj);
+  ds.learned.push(techId);
+  const openIdx = ds.prepared.findIndex((x) => !x);
+  if (openIdx !== -1) ds.prepared[openIdx] = techId;
+  saveState();
+  return true;
+}
+
+export function setPreparedDaggerTech(slotIdx, techId, charObj = store.character) {
+  if (!charObj) return false;
+  const idx = Number(slotIdx);
+  if (!Number.isInteger(idx) || idx < 0 || idx > 3) return false;
+  const ds = ensureDaggerSkill(charObj);
+  if (!techId) {
+    ds.prepared[idx] = "";
+    saveState();
+    return true;
+  }
+  if (!ds.learned.includes(techId)) return false;
+  const existingIdx = ds.prepared.indexOf(techId);
+  if (existingIdx !== -1 && existingIdx !== idx) {
+    ds.prepared[existingIdx] = ds.prepared[idx] || "";
+  }
+  ds.prepared[idx] = techId;
+  saveState();
+  return true;
+}
+// === END DAGGER & SKIRMISHER MASTERY ===
 

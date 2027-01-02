@@ -1,7 +1,7 @@
 import { store, getCopper, setCopper, fmtGP, fmtCoinsShort, esc, MAX_COMPANIONS, getMaxCompanions, parseItemBonus, saveState, awardXP, hasPerk, parseStackItem, formatStackItem, addItemToBackpack, consumeBackpackOne, countBackpackItem, consumeNamedBackpackItem, getAlignmentInfo, adjustAlignment, createChapterGate, ensureChapterGate, getStoryStallMeta, resetChapterStall, STORY_STALL_GRACE_STEPS, advanceStoryChapter, recordChapterChecklistProgress, ensureCompanionFields, adjustCompanionLoyalty, getCompanionLeaveChance, restorePlayerSoak } from "./state.js";
 import { playCoinClink, playHealChime } from "./audio.js";
 import { spawnHiddenLandmarkAt, compassBearing, axialDist, fmtMiles, wrapQ, viewState } from "./world.js";
-import { getWeatherEffects } from "./weather.js";
+import { getWeatherEffects, advanceTimeToDawn } from "./weather.js";
 
 export const SHOP_CATALOGS = {
   castle_armory: {
@@ -10,7 +10,8 @@ export const SHOP_CATALOGS = {
       { id: "ca_sword",  name: "Garrison Arming Sword [+1 STR]", desc: "Castle-forged steel blade",  price: 1400, kind: "item", itemName: "Garrison Arming Sword [+1 STR]" },
       { id: "ca_shield", name: "Steel Heater Shield [+1 CON]",   desc: "Heraldic off-hand shield",   price: 1200, kind: "item", itemName: "Steel Heater Shield [+1 CON]" },
       { id: "ca_mail",   name: "Chain Hauberk [+2 CON]",         desc: "Tempered garrison mail",     price: 2800, kind: "item", itemName: "Chain Hauberk [+2 CON]" },
-      { id: "ca_bow",    name: "Recurve Warbow [+2 DEX]",        desc: "Heavy rampart bow",          price: 2900, kind: "item", itemName: "Recurve Warbow [+2 DEX]" }
+      { id: "ca_bow",    name: "Recurve Warbow [+2 DEX]",        desc: "Heavy rampart bow",          price: 2900, kind: "item", itemName: "Recurve Warbow [+2 DEX]" },
+      { id: "ca_xbow",   name: "Garrison Crossbow [+2 DEX]",     desc: "Heavy rampart crossbow",     price: 2900, kind: "item", itemName: "Garrison Crossbow [+2 DEX]" }
     ]
   },
   castle_quartermaster: {
@@ -69,12 +70,16 @@ export const SHOP_CATALOGS = {
   smithy: {
     title: "⚒️ Smithy & Armory",
     items: [
-      { id: "dagger",  name: "Steel Dirk [+1 DEX]",        desc: "Light weapon",            price: 800,  kind: "item", itemName: "Steel Dirk [+1 DEX]" },
-      { id: "shield",  name: "Oak Heater Shield [+1 CON]", desc: "Off-hand protection",     price: 1000, kind: "item", itemName: "Oak Heater Shield [+1 CON]" },
-      { id: "sword",   name: "Iron Shortsword [+1 STR]",   desc: "Balanced frontier blade", price: 1200, kind: "item", itemName: "Iron Shortsword [+1 STR]" },
-      { id: "bow",     name: "Ash Shortbow [+1 DEX]",      desc: "Ranged hunting bow",      price: 1400, kind: "item", itemName: "Ash Shortbow [+1 DEX]" },
-      { id: "leather", name: "Studded Leather [+1 CON]",   desc: "Supple light armor",      price: 1500, kind: "item", itemName: "Studded Leather [+1 CON]" },
-      { id: "dwarven", name: "Dwarven Blade [+2 STR]",     desc: "Masterwork forged steel", price: 3500, kind: "item", itemName: "Dwarven Blade [+2 STR]" }
+      { id: "dagger",     name: "Steel Dirk [+1 DEX]",        desc: "Dagger (dual-wield, Leather +1)", price: 800,  kind: "item", itemName: "Steel Dirk [+1 DEX]" },
+      { id: "stiletto",   name: "Shadow Stiletto [+2 DEX]",   desc: "Masterwork rogue dagger (dual-wield)", price: 2700, kind: "item", itemName: "Shadow Stiletto [+2 DEX]" },
+      { id: "shield",     name: "Oak Heater Shield [+1 CON]", desc: "Tank off-hand protection",     price: 1000, kind: "item", itemName: "Oak Heater Shield [+1 CON]" },
+      { id: "sabre",      name: "Iron Sabre [+1 DEX]",        desc: "Light DPS blade (dual-wield)", price: 1150, kind: "item", itemName: "Iron Sabre [+1 DEX]" },
+      { id: "longsword",  name: "Iron Longsword [+1 STR]",    desc: "Light DPS blade (dual-wield)", price: 1250, kind: "item", itemName: "Iron Longsword [+1 STR]" },
+      { id: "broadsword", name: "Iron Broadsword [+1 STR]",   desc: "Heavy tank sword (Plate +1)",  price: 1350, kind: "item", itemName: "Iron Broadsword [+1 STR]" },
+      { id: "greatsword", name: "Steel Greatsword [+2 STR]",  desc: "Two-handed heavy tank blade",  price: 2900, kind: "item", itemName: "Steel Greatsword [+2 STR]" },
+      { id: "bow",        name: "Ash Shortbow [+1 DEX]",      desc: "Ranged hunting bow",           price: 1400, kind: "item", itemName: "Ash Shortbow [+1 DEX]" },
+      { id: "crossbow",   name: "Iron Crossbow [+1 DEX]",     desc: "Ranged steel-prodded crossbow", price: 1400, kind: "item", itemName: "Iron Crossbow [+1 DEX]" },
+      { id: "leather",    name: "Studded Leather [+1 CON]",   desc: "Supple light armor",           price: 1500, kind: "item", itemName: "Studded Leather [+1 CON]" }
     ]
   },
   herbalist: {
@@ -103,10 +108,13 @@ export const SHOP_CATALOGS = {
   fletcher: {
     title: "🏹 Fletcher & Leatherworks",
     items: [
-      { id: "shortbow",  name: "Ash Shortbow [+1 DEX]",     desc: "Ranged hunting bow",        price: 1200, kind: "item", itemName: "Ash Shortbow [+1 DEX]" },
-      { id: "longbow",   name: "Yew Longbow [+2 DEX]",      desc: "Long-reach ranger bow",     price: 2800, kind: "item", itemName: "Yew Longbow [+2 DEX]" },
-      { id: "cloak",     name: "Ranger's Cloak [+1 DEX]",   desc: "Supple frontier cloak",     price: 1400, kind: "item", itemName: "Ranger's Cloak [+1 DEX]" },
-      { id: "stud_lth",  name: "Studded Leather [+1 CON]",  desc: "Reinforced light armor",    price: 1500, kind: "item", itemName: "Studded Leather [+1 CON]" }
+      { id: "shortbow",   name: "Ash Shortbow [+1 DEX]",     desc: "Ranged hunting bow",           price: 1200, kind: "item", itemName: "Ash Shortbow [+1 DEX]" },
+      { id: "longbow",    name: "Yew Longbow [+2 DEX]",      desc: "Long-reach ranger bow",        price: 2800, kind: "item", itemName: "Yew Longbow [+2 DEX]" },
+      { id: "light_xbow", name: "Light Crossbow [+1 DEX]",   desc: "Crisp-trigger hunting crossbow", price: 1250, kind: "item", itemName: "Light Crossbow [+1 DEX]" },
+      { id: "steel_xbow",    name: "Steel Crossbow [+2 DEX]",   desc: "Heavy windlass arbalest",      price: 2850, kind: "item", itemName: "Steel Crossbow [+2 DEX]" },
+      { id: "hunting_knife", name: "Hunter's Knife [+1 DEX]",   desc: "Balanced rogue dagger (dual-wield)", price: 950, kind: "item", itemName: "Hunter's Knife [+1 DEX]" },
+      { id: "cloak",      name: "Ranger's Cloak [+1 DEX]",   desc: "Supple frontier cloak",        price: 1400, kind: "item", itemName: "Ranger's Cloak [+1 DEX]" },
+      { id: "stud_lth",   name: "Studded Leather [+1 CON]",  desc: "Reinforced light armor",       price: 1500, kind: "item", itemName: "Studded Leather [+1 CON]" }
     ]
   },
   arcane: {
@@ -170,6 +178,8 @@ const CARAVAN_STOCK_POOL = [
   { id: "cv_drau",   name: "Healing Draught (Sale)",       desc: "Pack potion · +8 HP",               price: 240,  kind: "item", itemName: "Healing Draught (+8 HP)" },
   { id: "cv_ward",   name: "Runed Aegis Charm (Sale)",     desc: "Instant Ward · Soak 3 (4 hits)",    price: 520,  kind: "ward", soak: 3, hits: 4 },
   { id: "cv_scim",   name: "Caravan Scimitar [+2 DEX]",    desc: "Rare curved southern blade",        price: 2600, kind: "item", itemName: "Caravan Scimitar [+2 DEX]" },
+  { id: "cv_xbow",   name: "Repeating Crossbow [+2 DEX]",  desc: "Rare frontier crossbow",            price: 2750, kind: "item", itemName: "Repeating Crossbow [+2 DEX]" },
+  { id: "cv_stiletto", name: "Viper Stiletto [+2 DEX]",    desc: "Rare slender assassin blade",       price: 2550, kind: "item", itemName: "Viper Stiletto [+2 DEX]" },
   { id: "cv_mail",   name: "Gilded Brigandine [+2 CON]",   desc: "Rare masterwork armor",             price: 2900, kind: "item", itemName: "Gilded Brigandine [+2 CON]" },
   { id: "cv_ring",   name: "Opal Wayfarer Ring [+2 WIS]",  desc: "Rare worn ring",                    price: 2800, kind: "item", itemName: "Opal Wayfarer Ring [+2 WIS]" },
   { id: "cv_charm",  name: "Sunstone Talisman [+2 CHA]",   desc: "Rare worn charm",                   price: 2700, kind: "item", itemName: "Sunstone Talisman [+2 CHA]" },
@@ -244,7 +254,8 @@ const MERC_CARD_META = {
     loadouts: [
       ["Ash Longbow", "Bodkin Quiver", "Boiled Leather"],
       ["Recurve Shortbow", "Hunting Knife", "Ranger Cloak"],
-      ["Yew Warbow", "Broadhead Arrows", "Padded Jerkin"]
+      ["Yew Warbow", "Broadhead Arrows", "Padded Jerkin"],
+      ["Light Crossbow", "Steel Bolts", "Studded Leather"]
     ],
     attrs: { STR: 11, DEX: 15, CON: 11, WIS: 13 },
     facts: [
@@ -719,6 +730,7 @@ export function buyShopItem(venueKey, itemId) {
     c.hp = item.kind === "fullheal" ? c.maxHp : Math.min(c.maxHp, c.hp + (item.heal || 2));
     if (item.kind === "fullheal") {
       c.companions.forEach((comp) => { comp.hp = comp.maxHp; });
+      advanceTimeToDawn();
     }
     shopUI.msg = item.kind === "fullheal"
       ? `Rested cleanly — party restored to full HP.`
@@ -1906,6 +1918,7 @@ const HEAL_DROPS = [
 const PLAIN_GEAR_DROPS = [
   "Iron Shortsword",
   "Ash Shortbow",
+  "Light Crossbow",
   "Steel Dirk",
   "Oak Heater Shield",
   "Studded Leather",
@@ -1915,6 +1928,8 @@ const PLAIN_GEAR_DROPS = [
 const RATED_GEAR_DROPS = [
   "Tempered Blade [+1 STR]",
   "Hunter's Bow [+1 DEX]",
+  "Iron Crossbow [+1 DEX]",
+  "Shadow Dirk [+1 DEX]",
   "Reinforced Buckler [+1 CON]",
   "Wanderer's Ring [+1 WIS]",
   "Silver Signet [+1 CHA]"

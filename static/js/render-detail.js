@@ -1,14 +1,15 @@
 // ============================================================================
 // Elderwild Local Submap (Town / Castle / Dungeon) & Tactical Combat Renderer
 // ============================================================================
-import { store } from "./state.js";
-import { viewState, DETAIL_R, DETAIL_TERRAIN, detHexToPx, distDet, tKey, getTerrain, isBlocked, getBiomeFill } from "./world.js";
+import { store, SWORD_TECH_BY_ID, BOW_TECH_BY_ID, DAGGER_TECH_BY_ID } from "./state.js";
+import { viewState, DETAIL_R, DETAIL_TERRAIN, detHexToPx, distDet, tKey, getTerrain, isBlocked, getBiomeFill, hasLineOfSight } from "./world.js";
 import { combat, weaponInfo } from "./combat.js";
 import { playDiceSfx } from "./audio.js";
 import { DETAIL_POI_META, classifyDetailPoi, drawDetailPoiIcon, drawPlayerToken, classifyCombatRole, drawCombatUnitToken } from "./render-icons.js";
-import { traceHex, isSubmapGlobeActive, submapCurvePt, getDetailTileLift, drawDetailHexSkirt, getSnowCoverAlpha, syncWeatherPill, drawOverworldWeather } from "./render-overworld.js";
-import { isShelteredFromWeather } from "./weather.js";
+import { traceHex, isSubmapGlobeActive, submapCurvePt, getDetailTileLift, drawDetailHexSkirt, getSnowCoverAlpha, syncWeatherPill, drawOverworldWeather, drawNightLightingPass, drawFullMoonShimmer } from "./render-overworld.js";
+import { isShelteredFromWeather, getTimeOfDayState, getOverworldWeatherState } from "./weather.js";
 import { isSupportedCombatFxStyle, getCombatFxAnimState, getFireballAnimState, getSnowballAnimState, drawCombatFX } from "./render-combat-fx.js";
+import { hideRadarCompass } from "./radar-compass.js";
 export { getCombatFxAnimState, getFireballAnimState, getSnowballAnimState };
 
 const COMBAT_ROLE_META = {
@@ -152,6 +153,248 @@ export function isCastleSubmapView() {
     viewState.settlementTier === "royal_castle" ||
     /\b(castle|keep|citadel|mistwall|redoubt|hold)\b/i.test(String(viewState.submapTitle || ""))
   );
+}
+
+export function isRuinSubmapView(vs = viewState, arenaCtx = combat?.arenaContext) {
+  if (vs === viewState && isCastleSubmapView()) return false;
+  const tpl = String(vs?.submapTemplate || "").toLowerCase();
+  const aTpl = String(arenaCtx?.submapTemplate || "").toLowerCase();
+  if (["castle", "village", "town", "city", "camp"].includes(tpl) || ["castle", "village", "town", "city", "camp"].includes(aTpl)) {
+    return false;
+  }
+  const title = String(vs?.submapTitle || arenaCtx?.title || "");
+  if (/\b(cave|cavern|grotto|mine|den|castle|keep|citadel|watchtower|hold)\b/i.test(title) && !/\bruins?\b/i.test(title)) {
+    return false;
+  }
+  return Boolean(
+    tpl === "ruin" ||
+    aTpl === "ruin" ||
+    vs?.biomeKey === "ruin" ||
+    arenaCtx?.biomeKey === "ruin" ||
+    /\b(ruin|ruins|barrow|tomb|crypt|ossuary|temple|sanctum|vault|catacomb|monolith)\b/i.test(title)
+  );
+}
+
+export function drawRuinWallHex(ctx, sx, sy, rHex, gx, gy, isCombat = false) {
+  const h = (((gx * 73856093) ^ (gy * 19349663)) >>> 0);
+  const baseShades = ["#6b604e", "#615747", "#736754", "#5a5142"];
+  ctx.fillStyle = baseShades[h & 3];
+  ctx.fill();
+
+  ctx.save();
+  ctx.clip();
+
+  // Weathered irregular sandstone blocks with dark-umber mortar
+  const brickH = Math.max(7, Math.round(rHex * 0.40));
+  const brickW = Math.round(brickH * 1.65);
+  let rowIdx = 0;
+  for (let by = sy - rHex - brickH; by <= sy + rHex + brickH; by += brickH) {
+    const xOff = (rowIdx % 2) * (brickW * 0.48) + (((h >> (rowIdx % 8)) & 3) - 1) * 1.6;
+    let colIdx = 0;
+    for (let bx = sx - rHex - brickW + xOff; bx <= sx + rHex + brickW; bx += brickW) {
+      const cellH = ((h ^ ((rowIdx + 1) * 131 + (colIdx + 1) * 257)) >>> 0) % 10;
+      if (cellH < 2) {
+        ctx.fillStyle = "rgba(42, 34, 24, 0.34)";
+        ctx.fillRect(bx + 1, by + 1, brickW - 2, brickH - 2);
+      } else if (cellH === 9) {
+        ctx.fillStyle = "rgba(232, 220, 192, 0.14)";
+        ctx.fillRect(bx + 1, by + 1, brickW - 2, brickH - 2);
+      }
+      // Subtle sunlit top-left bevel catchlight
+      ctx.strokeStyle = "rgba(232, 220, 192, 0.22)";
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.moveTo(bx + 1.5, by + brickH - 1.5);
+      ctx.lineTo(bx + 1.5, by + 1.5);
+      ctx.lineTo(bx + brickW - 1.5, by + 1.5);
+      ctx.stroke();
+
+      // Recessed dark-umber mortar seam
+      ctx.strokeStyle = "rgba(34, 27, 20, 0.74)";
+      ctx.lineWidth = 1.25;
+      ctx.strokeRect(bx, by, brickW, brickH);
+      colIdx++;
+    }
+    rowIdx++;
+  }
+
+  // Jagged diagonal fracture crack across the weathered masonry
+  const flip = (h & 8) ? 1 : -1;
+  ctx.strokeStyle = "rgba(20, 16, 12, 0.76)";
+  ctx.lineWidth = 1.35;
+  ctx.beginPath();
+  ctx.moveTo(sx - rHex * 0.58 * flip, sy - rHex * 0.55);
+  ctx.lineTo(sx - rHex * 0.18 * flip, sy - rHex * 0.12);
+  ctx.lineTo(sx + rHex * 0.08 * flip, sy + rHex * 0.06);
+  ctx.lineTo(sx + rHex * 0.44 * flip, sy + rHex * 0.58);
+  ctx.stroke();
+
+  ctx.strokeStyle = "rgba(218, 200, 162, 0.20)";
+  ctx.lineWidth = 0.8;
+  ctx.beginPath();
+  ctx.moveTo(sx - rHex * 0.58 * flip + 1, sy - rHex * 0.55);
+  ctx.lineTo(sx - rHex * 0.18 * flip + 1, sy - rHex * 0.12);
+  ctx.lineTo(sx + rHex * 0.08 * flip + 1, sy + rHex * 0.06);
+  ctx.lineTo(sx + rHex * 0.44 * flip + 1, sy + rHex * 0.58);
+  ctx.stroke();
+
+  // Subtle carved Warden geometric rune etched on ~22% of wall hexes
+  if ((h % 100) < 22) {
+    const rx = sx + ((h & 4) ? -3 : 3);
+    const ry = sy + ((h & 16) ? -2 : 2);
+    ctx.strokeStyle = "rgba(28, 22, 16, 0.55)";
+    ctx.lineWidth = 1.9;
+    ctx.beginPath();
+    ctx.moveTo(rx, ry - 7);
+    ctx.lineTo(rx + 5, ry);
+    ctx.lineTo(rx, ry + 7);
+    ctx.lineTo(rx - 5, ry);
+    ctx.closePath();
+    ctx.moveTo(rx, ry - 7);
+    ctx.lineTo(rx, ry + 7);
+    ctx.stroke();
+
+    ctx.strokeStyle = "rgba(196, 174, 118, 0.44)";
+    ctx.lineWidth = 0.95;
+    ctx.stroke();
+  }
+
+  // Organic creeping sage/emerald moss tufts & small ivy tendril (~70% of walls)
+  if ((h % 100) < 70) {
+    const side = (h & 32) ? 1 : -1;
+    const mx = sx + side * rHex * 0.42;
+    const my = sy - rHex * 0.34;
+    ctx.fillStyle = "#425e36";
+    ctx.beginPath();
+    ctx.arc(mx, my, 5.2, 0, Math.PI * 2);
+    ctx.arc(mx - side * 5.2, my + 2.2, 3.8, 0, Math.PI * 2);
+    ctx.arc(mx + side * 2.6, my + 5.8, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#537342";
+    ctx.beginPath();
+    ctx.arc(mx - side * 1.4, my - 1.2, 3.0, 0, Math.PI * 2);
+    ctx.arc(mx - side * 5.6, my + 1.4, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#66874e";
+    ctx.beginPath();
+    ctx.arc(mx - side * 2.2, my - 2.0, 1.4, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Small creeping ivy tendril
+    ctx.strokeStyle = "#425e36";
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.moveTo(mx + side * 2.2, my + 6.5);
+    ctx.quadraticCurveTo(mx - side * 1.5, my + 12, mx + side * 1.2, my + 16.5);
+    ctx.stroke();
+  }
+
+  ctx.restore();
+
+  traceHex(ctx, sx, sy, rHex);
+  ctx.strokeStyle = isCombat ? "rgba(214, 198, 165, 0.42)" : "rgba(214, 198, 165, 0.58)";
+  ctx.lineWidth = 1.45;
+  ctx.stroke();
+}
+
+export function drawRuinFloorHex(ctx, sx, sy, rHex, gx, gy, opts = {}) {
+  const h = (((gx * 19349663) ^ (gy * 83492791)) >>> 0);
+  const floorShades = ["#25211b", "#2a251e", "#221e19", "#2d2820"];
+  ctx.fillStyle = floorShades[h & 3];
+  ctx.fill();
+
+  ctx.save();
+  ctx.clip();
+
+  // Irregular broken travertine flagstone slab seams
+  const sx1 = sx + ((h % 7) - 3) * 1.6;
+  const sy1 = sy + (((h >> 3) % 7) - 3) * 1.4;
+  ctx.strokeStyle = "rgba(14, 11, 8, 0.52)";
+  ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  ctx.moveTo(sx - rHex, sy1);
+  ctx.lineTo(sx1, sy1 + 1.8);
+  ctx.lineTo(sx + rHex, sy1 - 2.2);
+  ctx.moveTo(sx1, sy - rHex);
+  ctx.lineTo(sx1 - 1.5, sy1 + 1.8);
+  ctx.lineTo(sx1 + 4.5, sy + rHex);
+  ctx.stroke();
+
+  ctx.strokeStyle = "rgba(214, 196, 162, 0.08)";
+  ctx.lineWidth = 0.85;
+  ctx.beginPath();
+  ctx.moveTo(sx - rHex, sy1 + 1.1);
+  ctx.lineTo(sx1, sy1 + 2.9);
+  ctx.lineTo(sx + rHex, sy1 - 1.1);
+  ctx.stroke();
+
+  // Faded antique bronze-gold inlaid diamond mosaic (~22% of tiles)
+  if ((h % 100) < 22) {
+    ctx.strokeStyle = "rgba(186, 154, 92, 0.16)";
+    ctx.lineWidth = 1.15;
+    ctx.beginPath();
+    ctx.moveTo(sx, sy - rHex * 0.56);
+    ctx.lineTo(sx + rHex * 0.56, sy);
+    ctx.lineTo(sx, sy + rHex * 0.56);
+    ctx.lineTo(sx - rHex * 0.56, sy);
+    ctx.closePath();
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(sx, sy - rHex * 0.28);
+    ctx.lineTo(sx + rHex * 0.28, sy);
+    ctx.lineTo(sx, sy + rHex * 0.28);
+    ctx.lineTo(sx - rHex * 0.28, sy);
+    ctx.closePath();
+    ctx.stroke();
+  }
+
+  // Subtle floor dressing only when tile is unoccupied
+  if (!opts.occupied) {
+    const roll = (h >>> 5) % 100;
+    if (roll < 22) {
+      // Corner moss tuft
+      const side = (h & 4) ? 1 : -1;
+      const mx = sx + side * rHex * 0.44;
+      const my = sy + rHex * 0.34;
+      ctx.fillStyle = "rgba(74, 108, 56, 0.55)";
+      ctx.beginPath();
+      ctx.arc(mx, my, 3.2, 0, Math.PI * 2);
+      ctx.arc(mx - side * 2.8, my + 1.2, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (roll < 48) {
+      // Scattered sandstone rubble chips + hairline crack
+      ctx.fillStyle = "rgba(136, 122, 98, 0.45)";
+      ctx.fillRect(sx - 6, sy + 5, 3.2, 2.4);
+      ctx.fillRect(sx + 4, sy - 6, 2.6, 2.1);
+      ctx.fillRect(sx + 1, sy + 7, 2.1, 1.8);
+      ctx.strokeStyle = "rgba(14, 11, 8, 0.52)";
+      ctx.lineWidth = 0.85;
+      ctx.beginPath();
+      ctx.moveTo(sx - 8, sy - 4);
+      ctx.lineTo(sx - 2, sy + 1);
+      ctx.lineTo(sx + 3, sy - 1);
+      ctx.stroke();
+    } else if (roll < 58) {
+      // Faint broken column plinth ring near an edge
+      const px = sx + ((h & 2) ? -1 : 1) * rHex * 0.28;
+      const py = sy - rHex * 0.22;
+      ctx.strokeStyle = "rgba(176, 156, 120, 0.24)";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(px, py, 5.2, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+
+  ctx.restore();
+
+  traceHex(ctx, sx, sy, rHex);
+  ctx.strokeStyle = opts.stroke || (opts.isCombat ? "rgba(239, 68, 68, 0.28)" : "rgba(176, 156, 120, 0.26)");
+  ctx.lineWidth = opts.lineWidth || (opts.isCombat ? 1.25 : 1.0);
+  ctx.stroke();
 }
 
 function drawCastleStoneHex(ctx, sx, sy, r, kind) {
@@ -400,6 +643,7 @@ function getOverworldCombatTilePalette(biomeKey, tType, fallbackPal) {
 }
 
 export function drawDetailAndCombat(ctx, w, h, overlays = {}) {
+  hideRadarCompass();
   if (typeof syncWeatherPill === "function") syncWeatherPill(combat.active ? combat.arenaContext : null);
   const __subW = w, __subH = h;
   const __sc = (x, y) => (typeof submapCurvePt === "function") ? submapCurvePt(x, y, __subW, __subH) : { x, y };
@@ -557,10 +801,11 @@ export function drawDetailAndCombat(ctx, w, h, overlays = {}) {
         : __basePal;
       const _forceCastlePaver = !isCombat && (viewState.isCastle || viewState.submapTemplate === "castle" || viewState.settlementTier === "castle" || viewState.settlementTier === "royal_castle" || /\b(castle|keep|citadel|mistwall|redoubt|hold)\b/i.test(String(viewState.submapTitle || "")));
       const _castleView = !isCombat && isCastleSubmapView();
+      const _ruinView = isRuinSubmapView(viewState, combat.active ? combat.arenaContext : null);
       const _tileLift = getDetailTileLift(tType, _castleView);
       const __hexR = __isOwBattle ? (DETAIL_R + 0.35) : (DETAIL_R - 1.6);
       if (_tileLift > 0) {
-        drawDetailHexSkirt(ctx, sx, sy, __hexR, _tileLift, tType, inVis ? 1 : 0.22);
+        drawDetailHexSkirt(ctx, sx, sy, __hexR, _tileLift, tType, inVis ? 1 : 0.22, _ruinView ? "ruin" : null);
         sy -= _tileLift;
       }
       traceHex(ctx, sx, sy, __hexR);
@@ -585,6 +830,13 @@ export function drawDetailAndCombat(ctx, w, h, overlays = {}) {
         // Keep the underlying floor tile visible beneath the borderless hero
         if (__isOwBattle) {
           fillOwBattleHex(tType, (isCombat && combat.bracing) ? "#60a5fa" : "rgba(74, 52, 28, 0.55)", (isCombat && combat.bracing) ? 2.6 : 1.2, x, y);
+        } else if (_ruinView) {
+          drawRuinFloorHex(ctx, sx, sy, __hexR, x, y, {
+            occupied: true,
+            isCombat,
+            stroke: (isCombat && combat.bracing) ? "#60a5fa" : undefined,
+            lineWidth: (isCombat && combat.bracing) ? 2.6 : 1.0,
+          });
         } else {
           ctx.fillStyle = pal.fill;
           ctx.fill();
@@ -593,12 +845,83 @@ export function drawDetailAndCombat(ctx, w, h, overlays = {}) {
           ctx.stroke();
         }
 
+        // Battle Cry warm golden aura + ring beneath hero
+        if (isCombat && (combat.battleCryRounds || 0) > 0) {
+          ctx.save();
+          const cg = ctx.createRadialGradient(sx, sy, 4, sx, sy, DETAIL_R * 0.92);
+          cg.addColorStop(0, "rgba(250, 204, 21, 0.36)");
+          cg.addColorStop(0.65, "rgba(245, 158, 11, 0.16)");
+          cg.addColorStop(1, "rgba(245, 158, 11, 0)");
+          ctx.fillStyle = cg;
+          ctx.beginPath();
+          ctx.arc(sx, sy, DETAIL_R * 0.92, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = "rgba(250, 204, 21, 0.85)";
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.arc(sx, sy, DETAIL_R * 0.66, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+        if (isCombat && (combat.ironGuardRounds || 0) > 0) {
+          ctx.save();
+          ctx.strokeStyle = "rgba(96, 165, 250, 0.88)";
+          ctx.lineWidth = 2.3;
+          ctx.beginPath();
+          ctx.arc(sx, sy, DETAIL_R * 0.72, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+        if (isCombat && (combat.smokeVeilRounds || 0) > 0) {
+          ctx.save();
+          ctx.fillStyle = "rgba(51, 65, 85, 0.36)";
+          ctx.strokeStyle = "rgba(103, 232, 249, 0.80)";
+          ctx.lineWidth = 2.0;
+          ctx.beginPath();
+          ctx.arc(sx, sy, DETAIL_R * 0.78, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+
         // Unified overworld hero silhouette (class-aware, borderless)
         ctx.save();
         ctx.translate(sx, sy + (isCombat ? -2 : 0));
         ctx.scale(1.18, 1.18);
         drawPlayerToken(ctx, 0, 0, "foot");
         ctx.restore();
+
+        if (isCombat && (combat.battleCryRounds || 0) > 0) {
+          ctx.save();
+          ctx.font = "800 9px system-ui, sans-serif";
+          ctx.fillStyle = "rgba(69, 26, 3, 0.92)";
+          ctx.strokeStyle = "#facc15";
+          ctx.lineWidth = 1.1;
+          ctx.beginPath();
+          if (ctx.roundRect) ctx.roundRect(sx - 16, sy - DETAIL_R * 0.88, 32, 13, 5);
+          else ctx.rect(sx - 16, sy - DETAIL_R * 0.88, 32, 13);
+          ctx.fill(); ctx.stroke();
+          ctx.fillStyle = "#fef08a";
+          ctx.textAlign = "center"; ctx.textBaseline = "middle";
+          ctx.fillText("🔥+2", sx, sy - DETAIL_R * 0.88 + 6.5);
+          ctx.restore();
+        } else if (isCombat && ((combat.ironGuardRounds || 0) > 0 || (combat.smokeVeilRounds || 0) > 0 || (combat.envenomRounds || 0) > 0)) {
+          const pillTxt = (combat.smokeVeilRounds || 0) > 0 ? "🌫️+3" : ((combat.ironGuardRounds || 0) > 0 ? "🛡️+2" : "☠️+2");
+          const pillBorder = (combat.smokeVeilRounds || 0) > 0 ? "#67e8f9" : ((combat.ironGuardRounds || 0) > 0 ? "#60a5fa" : "#84cc16");
+          ctx.save();
+          ctx.font = "800 9px system-ui, sans-serif";
+          ctx.fillStyle = "rgba(15, 23, 42, 0.92)";
+          ctx.strokeStyle = pillBorder;
+          ctx.lineWidth = 1.1;
+          ctx.beginPath();
+          if (ctx.roundRect) ctx.roundRect(sx - 16, sy - DETAIL_R * 0.88, 32, 13, 5);
+          else ctx.rect(sx - 16, sy - DETAIL_R * 0.88, 32, 13);
+          ctx.fill(); ctx.stroke();
+          ctx.fillStyle = "#f8fafc";
+          ctx.textAlign = "center"; ctx.textBaseline = "middle";
+          ctx.fillText(pillTxt, sx, sy - DETAIL_R * 0.88 + 6.5);
+          ctx.restore();
+        }
 
         // Compact HP badge in combat mode only
         if (isCombat) {
@@ -622,36 +945,78 @@ export function drawDetailAndCombat(ctx, w, h, overlays = {}) {
         }
       } else if (al) {
         if (__isOwBattle) fillOwBattleHex(tType, undefined, undefined, x, y);
+        else if (_ruinView) drawRuinFloorHex(ctx, sx, sy, __hexR, x, y, { occupied: true, isCombat });
         else { ctx.fillStyle = pal.fill; ctx.fill(); ctx.strokeStyle = isCombat ? "rgba(239, 68, 68, 0.24)" : pal.stroke; ctx.lineWidth = 1.1; ctx.stroke(); }
+        if (isCombat && (combat.battleCryRounds || 0) > 0) {
+          ctx.save();
+          const cg = ctx.createRadialGradient(sx, sy, 4, sx, sy, DETAIL_R * 0.90);
+          cg.addColorStop(0, "rgba(250, 204, 21, 0.34)");
+          cg.addColorStop(0.65, "rgba(245, 158, 11, 0.14)");
+          cg.addColorStop(1, "rgba(245, 158, 11, 0)");
+          ctx.fillStyle = cg;
+          ctx.beginPath();
+          ctx.arc(sx, sy, DETAIL_R * 0.90, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = "rgba(250, 204, 21, 0.82)";
+          ctx.lineWidth = 2.0;
+          ctx.beginPath();
+          ctx.arc(sx, sy, DETAIL_R * 0.64, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
         drawCombatUnitToken(ctx, sx, sy, al, true);
+        if (isCombat && (combat.battleCryRounds || 0) > 0) {
+          ctx.save();
+          ctx.font = "800 9px system-ui, sans-serif";
+          ctx.fillStyle = "rgba(69, 26, 3, 0.92)";
+          ctx.strokeStyle = "#facc15";
+          ctx.lineWidth = 1.1;
+          ctx.beginPath();
+          if (ctx.roundRect) ctx.roundRect(sx - 16, sy - DETAIL_R * 0.88, 32, 13, 5);
+          else ctx.rect(sx - 16, sy - DETAIL_R * 0.88, 32, 13);
+          ctx.fill(); ctx.stroke();
+          ctx.fillStyle = "#fef08a";
+          ctx.textAlign = "center"; ctx.textBaseline = "middle";
+          ctx.fillText("🔥+2", sx, sy - DETAIL_R * 0.88 + 6.5);
+          ctx.restore();
+        }
       } else if (en) {
         if (__isOwBattle) fillOwBattleHex(tType, undefined, undefined, x, y);
+        else if (_ruinView) drawRuinFloorHex(ctx, sx, sy, __hexR, x, y, { occupied: true, isCombat });
         else { ctx.fillStyle = pal.fill; ctx.fill(); ctx.strokeStyle = isCombat ? "rgba(239, 68, 68, 0.24)" : pal.stroke; ctx.lineWidth = 1.1; ctx.stroke(); }
         drawCombatUnitToken(ctx, sx, sy, en, false);
       } else if (poi) {
         if (poi.kind === "npc") {
           if (typeof _castleTileKind !== "undefined" && _castleTileKind) {
             drawCastleStoneHex(ctx, sx, sy, DETAIL_R - 1.6, _castleTileKind);
+          } else if (_ruinView) {
+            drawRuinFloorHex(ctx, sx, sy, __hexR, x, y, { occupied: true, isCombat });
           } else {
             ctx.fillStyle = pal.fill; ctx.fill();
             ctx.strokeStyle = pal.stroke; ctx.lineWidth = 1.1; ctx.stroke();
           }
           drawDetailPoiIcon(ctx, sx, sy, "npc", poi);
         } else {
-          ctx.fillStyle = pal.fill; ctx.fill(); ctx.strokeStyle = isCombat ? "rgba(239, 68, 68, 0.24)" : pal.stroke; ctx.lineWidth = 1.1; ctx.stroke();
+          if (_ruinView) drawRuinFloorHex(ctx, sx, sy, __hexR, x, y, { occupied: true, isCombat });
+          else { ctx.fillStyle = pal.fill; ctx.fill(); ctx.strokeStyle = isCombat ? "rgba(239, 68, 68, 0.24)" : pal.stroke; ctx.lineWidth = 1.1; ctx.stroke(); }
         drawDetailPoiIcon(ctx, sx, sy, classifyDetailPoi(poi), poi);
         }
       } else if (isStairs && !isCombat) {
-        ctx.fillStyle = pal.fill; ctx.fill(); ctx.strokeStyle = isCombat ? "rgba(239, 68, 68, 0.24)" : pal.stroke; ctx.lineWidth = 1.1; ctx.stroke();
+        if (_ruinView) drawRuinFloorHex(ctx, sx, sy, __hexR, x, y, { occupied: true, isCombat });
+        else { ctx.fillStyle = pal.fill; ctx.fill(); ctx.strokeStyle = isCombat ? "rgba(239, 68, 68, 0.24)" : pal.stroke; ctx.lineWidth = 1.1; ctx.stroke(); }
         drawDetailPoiIcon(ctx, sx, sy, "stairs");
       } else if (isEsc) {
         const _isCastleL2 = (viewState.isCastle || viewState.submapTemplate === "castle" || /\b(castle|keep|citadel|mistwall|redoubt|hold|watchtower)\b/i.test(String(viewState.submapTitle || ""))) && Number(viewState.submapLevel || 1) >= 2;
         if (__isOwBattle) fillOwBattleHex(tType);
+        else if (_ruinView) drawRuinFloorHex(ctx, sx, sy, __hexR, x, y, { occupied: true, isCombat });
         else { ctx.fillStyle = pal.fill; ctx.fill(); ctx.strokeStyle = isCombat ? "rgba(239, 68, 68, 0.24)" : pal.stroke; ctx.lineWidth = 1.1; ctx.stroke(); }
         drawDetailPoiIcon(ctx, sx, sy, _isCastleL2 ? "stairs" : "exit");
       } else {
         const _isUnderworld = viewState.submapTemplate === "dungeon" || viewState.submapTemplate === "ruin" || combat?.arenaContext?.submapTemplate === "dungeon" || /\b(crypt|barrow|tomb|cavern|delve|dungeon|ruin)\b/i.test(String(viewState.submapTitle || ""));
-        if (_isUnderworld && (isBlocked(x, y) || tType === "border" || tType === "blocking")) {
+        if (_ruinView && (isBlocked(x, y) || tType === "border" || tType === "blocking")) {
+          // Distinctive overgrown weathered sandstone masonry for ruins
+          drawRuinWallHex(ctx, sx, sy, DETAIL_R - 1.6, x, y, isCombat);
+        } else if (_isUnderworld && (isBlocked(x, y) || tType === "border" || tType === "blocking")) {
           // Impassable crypt/dungeon wall: staggered white brick mortar over slate
           ctx.fillStyle = "#52525b";
           ctx.fill();
@@ -736,6 +1101,8 @@ export function drawDetailAndCombat(ctx, w, h, overlays = {}) {
         } else {
         if (__isOwBattle) {
           fillOwBattleHex(tType, __owBattleStroke, 1.1);
+        } else if (_ruinView) {
+          drawRuinFloorHex(ctx, sx, sy, DETAIL_R - 1.6, x, y, { occupied: false, isCombat });
         } else {
           const _texBiomeF = (viewState.submapTemplate === "dungeon" || viewState.submapTemplate === "ruin") ? viewState.submapTemplate : (combat?.arenaContext?.biomeKey || viewState.biomeKey);
           const _isCryptFloor = (viewState.submapTemplate === "dungeon" || viewState.submapTemplate === "ruin" || /\b(crypt|barrow|tomb|cavern|delve|dungeon|ruin)\b/i.test(String(viewState.submapTitle || "")));
@@ -769,23 +1136,22 @@ export function drawDetailAndCombat(ctx, w, h, overlays = {}) {
     }
   }
 
-  // Town atmospheric overlays: warm amber lantern pools + Smithy chimney smoke wisps
+  // Town atmospheric overlays: steady subtle warm lantern pools + Smithy chimney smoke wisps
   if (!isCombat && (viewState.submapTemplate === "village" || viewState.submapTemplate === "town" || viewState.submapTemplate === "city")) {
     const tNow = performance.now() * 0.001;
-    const flicker = 0.88 + Math.sin(tNow * 4.2) * 0.12;
     for (const p of (viewState.pois || [])) {
       if (!p) continue;
       const pos = detHexToPx(p.x, p.y);
       const sx = w / 2 + (pos.x - camX), sy = h / 2 + (pos.y - camY);
       if (sx < -90 || sx > w + 90 || sy < -90 || sy > h + 90) continue;
 
-      // Warm amber lantern pools outside Tavern, Chapel, and Elder's Hall
+      // Subtle steady amber lantern pools outside Tavern, Chapel, and Elder's Hall
       if (p.id === "poi_tavern" || p.id === "poi_chapel" || p.id === "poi_keep") {
         ctx.save();
-        const rad = DETAIL_R * 2.15;
+        const rad = DETAIL_R * 1.45;
         const grad = ctx.createRadialGradient(sx, sy, 4, sx, sy, rad);
-        grad.addColorStop(0, `rgba(251, 191, 36, ${0.26 * flicker})`);
-        grad.addColorStop(0.55, `rgba(245, 158, 11, ${0.11 * flicker})`);
+        grad.addColorStop(0, "rgba(251, 191, 36, 0.13)");
+        grad.addColorStop(0.55, "rgba(245, 158, 11, 0.05)");
         grad.addColorStop(1, "rgba(245, 158, 11, 0)");
         ctx.fillStyle = grad;
         ctx.beginPath();
@@ -1227,6 +1593,204 @@ export function drawDetailAndCombat(ctx, w, h, overlays = {}) {
       }
       ctx.restore();
     }
+    // 1b. Draw Rush 3-hex reachable highlights or adjacent enemy target highlights for Sword Techniques
+    if (combat.armedSwordTech && viewState.player) {
+      const armedTech = SWORD_TECH_BY_ID[combat.armedSwordTech];
+      if (armedTech && armedTech.id === "rush") {
+        ctx.save();
+        ctx.strokeStyle = "rgba(250, 204, 21, 0.48)";
+        ctx.fillStyle = "rgba(250, 204, 21, 0.08)";
+        ctx.lineWidth = 1.6;
+        for (let gx = 0; gx < (viewState.cols || viewState.detW || 16); gx++) {
+          for (let gy = 0; gy < (viewState.rows || viewState.detH || 12); gy++) {
+            const d = distDet(viewState.player, { x: gx, y: gy });
+            if (d < 1 || d > 3 || isBlocked(gx, gy)) continue;
+            if (combat.enemies.some((u) => u.hp > 0 && !u.escaped && u.x === gx && u.y === gy)) continue;
+            if (combat.allies.some((a) => a.hp > 0 && !a.escaped && a.x === gx && a.y === gy)) continue;
+            const p = detHexToPx(gx, gy);
+            const sx = w / 2 + (p.x - camX), sy = h / 2 + (p.y - camY);
+            ctx.beginPath();
+            for (let i = 0; i < 6; i++) {
+              const ang = (Math.PI / 180) * (60 * i - 30);
+              const hx = sx + (DETAIL_R - 2) * Math.cos(ang);
+              const hy = sy + (DETAIL_R - 2) * Math.sin(ang);
+              if (i === 0) ctx.moveTo(hx, hy); else ctx.lineTo(hx, hy);
+            }
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+          }
+        }
+        ctx.restore();
+      } else if (armedTech && armedTech.target === "enemy") {
+        ctx.save();
+        ctx.strokeStyle = "rgba(251, 146, 60, 0.78)";
+        ctx.lineWidth = 2.4;
+        for (const e of combat.enemies) {
+          if (!e || e.hp <= 0 || e.escaped || distDet(viewState.player, e) > 1) continue;
+          const p = detHexToPx(e.x, e.y);
+          const sx = w / 2 + (p.x - camX), sy = h / 2 + (p.y - camY);
+          ctx.beginPath();
+          for (let i = 0; i < 6; i++) {
+            const ang = (Math.PI / 180) * (60 * i - 30);
+            const hx = sx + (DETAIL_R - 2) * Math.cos(ang);
+            const hy = sy + (DETAIL_R - 2) * Math.sin(ang);
+            if (i === 0) ctx.moveTo(hx, hy); else ctx.lineTo(hx, hy);
+          }
+          ctx.closePath();
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+    }
+    // 1c. Draw Backstep 2-hex highlights, Volley range, or target enemy rings for Bow Techniques
+    if (combat.armedBowTech && viewState.player) {
+      const armedBow = BOW_TECH_BY_ID[combat.armedBowTech];
+      if (armedBow && armedBow.id === "backstep") {
+        ctx.save();
+        ctx.strokeStyle = "rgba(52, 211, 153, 0.56)";
+        ctx.fillStyle = "rgba(52, 211, 153, 0.10)";
+        ctx.lineWidth = 1.7;
+        for (let gx = 0; gx < (viewState.cols || viewState.detW || 16); gx++) {
+          for (let gy = 0; gy < (viewState.rows || viewState.detH || 12); gy++) {
+            const d = distDet(viewState.player, { x: gx, y: gy });
+            if (d < 1 || d > 2 || isBlocked(gx, gy)) continue;
+            if (combat.enemies.some((u) => u.hp > 0 && !u.escaped && u.x === gx && u.y === gy)) continue;
+            if (combat.allies.some((a) => a.hp > 0 && !a.escaped && a.x === gx && a.y === gy)) continue;
+            const p = detHexToPx(gx, gy);
+            const sx = w / 2 + (p.x - camX), sy = h / 2 + (p.y - camY);
+            ctx.beginPath();
+            for (let i = 0; i < 6; i++) {
+              const ang = (Math.PI / 180) * (60 * i - 30);
+              const hx = sx + (DETAIL_R - 2) * Math.cos(ang);
+              const hy = sy + (DETAIL_R - 2) * Math.sin(ang);
+              if (i === 0) ctx.moveTo(hx, hy); else ctx.lineTo(hx, hy);
+            }
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+          }
+        }
+        ctx.restore();
+      } else if (armedBow && armedBow.target === "aoe") {
+        const bowRng = weaponInfo().range;
+        ctx.save();
+        ctx.strokeStyle = "rgba(52, 211, 153, 0.36)";
+        ctx.lineWidth = 1.5;
+        for (let gx = 0; gx < (viewState.cols || viewState.detW || 16); gx++) {
+          for (let gy = 0; gy < (viewState.rows || viewState.detH || 12); gy++) {
+            const d = distDet(viewState.player, { x: gx, y: gy });
+            if (d < 1 || d > bowRng) continue;
+            if (d > 1 && !hasLineOfSight(viewState.player, { x: gx, y: gy })) continue;
+            const p = detHexToPx(gx, gy);
+            const sx = w / 2 + (p.x - camX), sy = h / 2 + (p.y - camY);
+            ctx.beginPath();
+            for (let i = 0; i < 6; i++) {
+              const ang = (Math.PI / 180) * (60 * i - 30);
+              const hx = sx + (DETAIL_R - 2) * Math.cos(ang);
+              const hy = sy + (DETAIL_R - 2) * Math.sin(ang);
+              if (i === 0) ctx.moveTo(hx, hy); else ctx.lineTo(hx, hy);
+            }
+            ctx.closePath();
+            ctx.stroke();
+          }
+        }
+        ctx.strokeStyle = "rgba(110, 231, 183, 0.88)";
+        ctx.lineWidth = 2.4;
+        for (const e of combat.enemies) {
+          if (!e || e.hp <= 0 || e.escaped) continue;
+          const d = distDet(viewState.player, e);
+          if (d > bowRng || (d > 1 && !hasLineOfSight(viewState.player, e))) continue;
+          const p = detHexToPx(e.x, e.y);
+          const sx = w / 2 + (p.x - camX), sy = h / 2 + (p.y - camY);
+          ctx.beginPath();
+          for (let i = 0; i < 6; i++) {
+            const ang = (Math.PI / 180) * (60 * i - 30);
+            const hx = sx + (DETAIL_R - 2) * Math.cos(ang);
+            const hy = sy + (DETAIL_R - 2) * Math.sin(ang);
+            if (i === 0) ctx.moveTo(hx, hy); else ctx.lineTo(hx, hy);
+          }
+          ctx.closePath();
+          ctx.stroke();
+        }
+        ctx.restore();
+      } else if (armedBow && armedBow.target === "enemy") {
+        const bowRng = weaponInfo().range;
+        ctx.save();
+        ctx.strokeStyle = "rgba(52, 211, 153, 0.85)";
+        ctx.lineWidth = 2.4;
+        for (const e of combat.enemies) {
+          if (!e || e.hp <= 0 || e.escaped) continue;
+          const d = distDet(viewState.player, e);
+          if (d > bowRng || (d > 1 && !hasLineOfSight(viewState.player, e))) continue;
+          const p = detHexToPx(e.x, e.y);
+          const sx = w / 2 + (p.x - camX), sy = h / 2 + (p.y - camY);
+          ctx.beginPath();
+          for (let i = 0; i < 6; i++) {
+            const ang = (Math.PI / 180) * (60 * i - 30);
+            const hx = sx + (DETAIL_R - 2) * Math.cos(ang);
+            const hy = sy + (DETAIL_R - 2) * Math.sin(ang);
+            if (i === 0) ctx.moveTo(hx, hy); else ctx.lineTo(hx, hy);
+          }
+          ctx.closePath();
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+    }
+    // 1d. Draw Shadowstep 3-hex highlights or target rings for Dagger Techniques
+    if (combat.armedDaggerTech && viewState.player) {
+      const armedDag = DAGGER_TECH_BY_ID[combat.armedDaggerTech];
+      if (armedDag && armedDag.id === "shadowstep") {
+        ctx.save();
+        ctx.strokeStyle = "rgba(34, 211, 238, 0.56)";
+        ctx.fillStyle = "rgba(34, 211, 238, 0.10)";
+        ctx.lineWidth = 1.7;
+        for (let gx = 0; gx < (viewState.cols || viewState.detW || 16); gx++) {
+          for (let gy = 0; gy < (viewState.rows || viewState.detH || 12); gy++) {
+            const d = distDet(viewState.player, { x: gx, y: gy });
+            if (d < 1 || d > 3 || isBlocked(gx, gy)) continue;
+            if (combat.enemies.some((u) => u.hp > 0 && !u.escaped && u.x === gx && u.y === gy)) continue;
+            if (combat.allies.some((a) => a.hp > 0 && !a.escaped && a.x === gx && a.y === gy)) continue;
+            const p = detHexToPx(gx, gy);
+            const sx = w / 2 + (p.x - camX), sy = h / 2 + (p.y - camY);
+            ctx.beginPath();
+            for (let i = 0; i < 6; i++) {
+              const ang = (Math.PI / 180) * (60 * i - 30);
+              const hx = sx + (DETAIL_R - 2) * Math.cos(ang);
+              const hy = sy + (DETAIL_R - 2) * Math.sin(ang);
+              if (i === 0) ctx.moveTo(hx, hy); else ctx.lineTo(hx, hy);
+            }
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+          }
+        }
+        ctx.restore();
+      } else if (armedDag && armedDag.target === "enemy") {
+        const maxRng = armedDag.id === "throwing_knives" ? (armedDag.range || 3) : 1;
+        ctx.save();
+        ctx.strokeStyle = "rgba(34, 211, 238, 0.88)";
+        ctx.lineWidth = 2.4;
+        for (const e of combat.enemies) {
+          if (!e || e.hp <= 0 || e.escaped) continue;
+          const d = distDet(viewState.player, e);
+          if (d > maxRng || (maxRng > 1 && d > 1 && !hasLineOfSight(viewState.player, e))) continue;
+          const p = detHexToPx(e.x, e.y);
+          const sx = w / 2 + (p.x - camX), sy = h / 2 + (p.y - camY);
+          ctx.beginPath();
+          for (let i = 0; i < 6; i++) {
+            const ang = (Math.PI / 180) * (60 * i - 30);
+            const hx = sx + (DETAIL_R - 2) * Math.cos(ang);
+            const hy = sy + (DETAIL_R - 2) * Math.sin(ang);
+            if (i === 0) ctx.moveTo(hx, hy); else ctx.lineTo(hx, hy);
+          }
+          ctx.closePath();
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+    }
     // 2. Draw active 2-round Hex Overlays (Brick Wall, Gas Cloud, Lava, Ice Sheet)
     if (Array.isArray(combat.hexEffects) && combat.hexEffects.length) {
       for (const hz of combat.hexEffects) {
@@ -1500,9 +2064,28 @@ export function drawDetailAndCombat(ctx, w, h, overlays = {}) {
     ctx.restore();
   }
 
-  // Carry live weather visuals onto open-air submaps and battles (never inside caves/dungeons)
+  // Carry live weather & Day/Night lighting onto open-air submaps and battles (never inside caves/dungeons)
   const _arenaCtx = combat.active ? combat.arenaContext : null;
   if (!isShelteredFromWeather(viewState, _arenaCtx)) {
+    const _tod = getTimeOfDayState();
+    const _wx = getOverworldWeatherState();
+    const _now = performance.now();
+    if (_tod.isDawn) {
+      ctx.save(); ctx.fillStyle = "rgba(255, 178, 118, 0.08)"; ctx.fillRect(0, 0, w, h); ctx.restore();
+    } else if (_tod.isDusk) {
+      ctx.save(); ctx.fillStyle = "rgba(96, 46, 84, 0.16)"; ctx.fillRect(0, 0, w, h); ctx.restore();
+    } else if (_tod.isNight) {
+      const ppDet = detHexToPx(viewState.player.x, viewState.player.y);
+      const pSc = __sc(w / 2 + (ppDet.x - camX), h / 2 + (ppDet.y - camY));
+      drawNightLightingPass(ctx, w, h, {
+        isClearMoon: _wx.kind === "clear",
+        hero: { x: pSc.x, y: pSc.y, cutR: 88, warmR: 54 },
+        beacons: [],
+        lanterns: [],
+        moonRadius: Math.round(DETAIL_R * Math.sqrt(3) * 3),
+        now: _now,
+      });
+    }
     if (typeof drawOverworldWeather === "function") drawOverworldWeather(ctx, w, h, _arenaCtx);
   }
 }

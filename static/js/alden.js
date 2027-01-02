@@ -838,7 +838,7 @@ let _guidePoolWarmed = false;
 function isGuideBlockedByModal() {
   if (typeof document === "undefined") return false;
   return Array.from(
-    document.querySelectorAll(".modal-backdrop, #alignment-modal, #noticeboard-modal, #creator-screen, #ew-chapter-modal, #ew-worldmap-modal, #ew-recruit-modal")
+    document.querySelectorAll(".modal-backdrop, #alignment-modal, #noticeboard-modal, #creator-screen, #ew-chapter-modal, #ew-worldmap-modal, #ew-recruit-modal, #ew-victory-modal, #ew-actor-modal, #ew-tmap-card")
   ).some((el) => {
     if (!el || el.classList.contains("hidden") || el.style?.display === "none") return false;
     if (el.matches("#ew-chapter-modal, #ew-worldmap-modal") && !el.classList.contains("open")) return false;
@@ -983,7 +983,7 @@ function canCheckAutoBeat() {
   if (!store.character) return false;
   if (viewState?.mode === "combat") return false;
   if (guideState.open) return false;
-  if (document.getElementById("ew-recruit-modal") || document.getElementById("ew-comp-save-modal")) return false;
+  if (document.getElementById("ew-recruit-modal") || document.getElementById("ew-comp-save-modal") || document.getElementById("ew-victory-modal") || document.getElementById("ew-actor-modal") || document.getElementById("ew-tmap-card")) return false;
   const freq = getSettings().guideFrequency || "rare";
   const profile = GUIDE_PACING[freq] || GUIDE_PACING.rare;
   if (!profile.autoPop && !profile.badgeOnly) return false;

@@ -1,4 +1,4 @@
-import { store, getEffectiveStat, getMod, getDefenseBreakdown, parseItemBonus, saveState, awardXP, hasPerk, applyPlayerDamageWithSoak, addItemToBackpack, recordChapterChecklistProgress, resetChapterStall, SPELL_BY_ID, hasWandEquipped, ensureSpellbook, restorePlayerSoak } from "./state.js";
+import { store, getEffectiveStat, getMod, getDefenseBreakdown, parseItemBonus, saveState, awardXP, hasPerk, applyPlayerDamageWithSoak, addItemToBackpack, recordChapterChecklistProgress, resetChapterStall, SPELL_BY_ID, hasWandEquipped, ensureSpellbook, SWORD_TECH_BY_ID, HEAVY_SWORD_TECH_IDS, LIGHT_SWORD_TECH_IDS, getWeaponCategory, getEquippedWeaponType, hasHeavySwordEquipped, hasLightSwordEquipped, hasMeleeWeaponEquipped, ensureSwordSkill, BOW_TECH_BY_ID, hasBowEquipped, ensureBowSkill, DAGGER_TECH_BY_ID, hasDaggerEquipped, ensureDaggerSkill, ensureSoakPool, restorePlayerSoak } from "./state.js";
 import {
   viewState, distDet, getDetNeighbors, tKey, getTerrain, isBlocked, isEdgeDet,
   buildSubmap, getOverworldHexInfo, persistSubmap, updateCameraTarget, axialDist, exitToOverworld, hasLineOfSight, revealDetailAroundPlayer, flashNotice
@@ -26,6 +26,16 @@ export const combat = {
   slowPace: (typeof localStorage !== "undefined" && localStorage.getItem("ew_combat_pace_2x") === "1"),
   fxList: [],
   armedSpell: null,
+  armedSwordTech: null,
+  swordCooldowns: {},
+  armedBowTech: null,
+  bowCooldowns: {},
+  armedDaggerTech: null,
+  daggerCooldowns: {},
+  battleCryRounds: 0,
+  ironGuardRounds: 0,
+  smokeVeilRounds: 0,
+  envenomRounds: 0,
   allyOrder: null,
   concentration: null,
   hexEffects: [],
@@ -60,8 +70,22 @@ export function weaponInfo() {
   const twoHanded = Boolean(primary && isTwoHandedItem(primary));
   const finesse = Boolean(primary && isFinesseItem(primary));
 
-  const meleeHands = hands.filter((h) => !isShieldOrUtil(h) && !isRangedItem(h) && !isTwoHandedItem(h));
-  const dualWield = meleeHands.length === 2;
+  const leftCat = getWeaponCategory(left);
+  const rightCat = getWeaponCategory(right);
+  const weaponStyle = getEquippedWeaponType(store.character);
+  const heavySword = weaponStyle === "heavy_sword";
+  const lightSword = weaponStyle === "light_sword";
+  const dagger = weaponStyle === "dagger";
+  const dualWield = (leftCat === "light_sword" && rightCat === "light_sword") || (leftCat === "dagger" && rightCat === "dagger");
+  const offhandLvl = dualWield ? Math.min(2, Math.max(0, parseItemBonus(left)?.val ?? 0)) : 0;
+  const dualWieldDmgBonus = dualWield ? (2 + offhandLvl) : 0;
+  const armorStr = String(sl.armor || "");
+  const isChainmail = /\b(chainmail|chain|scale|mail|hauberk)\b/i.test(armorStr);
+  const skirmishSynergy = Boolean(lightSword && isChainmail);
+  const bow = weaponStyle === "bow";
+  const isLeatherArmor = /\b(leather|ranger'?s?\s*cloak|jerkin|hide)\b/i.test(armorStr);
+  const rangerSynergy = Boolean(bow && isLeatherArmor);
+  const rogueSynergy = Boolean(dagger && isLeatherArmor);
 
   const lvl = primary ? (parseItemBonus(primary)?.val ?? 0) : 0;
   const onHigh = getTerrain(viewState.player.x, viewState.player.y) === "high";
@@ -75,21 +99,31 @@ export function weaponInfo() {
   const highIntDmg = (wand && statScore >= 16) ? 1 : 0;
   const polishAtk = (store.character?.focusPolish > 0) ? 1 : 0;
   const wx = _combatWx();
-  const isBowOrSling = Boolean(primary && /\b(bow|shortbow|longbow|sling)\b/i.test(primary) && !wand);
+  const isBowOrSling = Boolean(primary && /\b(bow|shortbow|longbow|crossbow|sling)\b/i.test(primary) && !wand);
   const wxAtkDelta = isBowOrSling ? (wx.bowAtkDelta || 0) : 0;
   const rawRange = (wand ? wx.spellMaxRange : (ranged ? 3 : 1)) + (ranged && !wand && onHigh ? 1 : 0);
   const finalRange = wand ? wx.spellMaxRange : (ranged ? Math.max(2, rawRange + (wx.rangedRangeDelta || 0)) : 1);
+  const heavyHeftDmg = (heavySword && !twoHanded) ? 1 : 0;
 
   return {
     ranged,
     wand,
+    bow,
+    dagger,
+    rangerSynergy,
+    rogueSynergy,
     isBowOrSling,
     dualWield,
+    dualWieldDmgBonus,
     twoHanded,
+    weaponStyle,
+    heavySword,
+    lightSword,
+    skirmishSynergy,
     stat,
     range: finalRange,
-    atkBonus: statMod + lvl + (onHigh ? 2 : 0) + (dualWield ? 2 : 0) + highDexAtk + polishAtk + wxAtkDelta,
-    baseDmg: Math.max(2, 4 + Math.max(0, statMod) + Math.max(0, lvl) + (twoHanded ? 2 : 0) + highStrDmg + highIntDmg)
+    atkBonus: statMod + lvl + (onHigh ? 2 : 0) + (dualWield ? 2 : 0) + (skirmishSynergy ? 1 : 0) + (rangerSynergy ? 1 : 0) + (rogueSynergy ? 1 : 0) + highDexAtk + polishAtk + wxAtkDelta,
+    baseDmg: Math.max(2, 4 + Math.max(0, statMod) + Math.max(0, lvl) + (twoHanded ? 2 : 0) + heavyHeftDmg + dualWieldDmgBonus + (skirmishSynergy ? 1 : 0) + (rangerSynergy ? 1 : 0) + (rogueSynergy ? 1 : 0) + highStrDmg + highIntDmg)
   };
 }
 
@@ -97,18 +131,19 @@ export function playerDefense() {
   const dex = getMod(getEffectiveStat("DEX"));
   const soak = getDefenseBreakdown().total;
   const cover = getTerrain(viewState.player.x, viewState.player.y) === "cover" ? 2 : 0;
-  return Math.max(10, 10 + dex + soak) + cover + (combat.bracing ? 3 : 0);
+  return Math.max(10, 10 + dex + soak) + cover + (combat.bracing ? 3 : 0) + ((combat.ironGuardRounds || 0) > 0 ? 2 : 0) + ((combat.smokeVeilRounds || 0) > 0 ? 3 : 0);
 }
 
 function unitDefense(u, isRangedAttack = false) {
   const cover = getTerrain(u.x, u.y) === "cover" ? 2 : 0;
+  const sunderPen = (u && (u.sunderedTurns || 0) > 0) ? 3 : 0;
   const role = u.role || "melee";
-  if (role === "beast") return 8 + cover; // Low/minimal defense for beasts
-  if (role === "caster" || role === "healer") return 9 + cover; // Fragile casters/healers
-  if (role === "stalker") return 9 + cover; // Fast skirmisher, easy to hit
-  if (role === "archer") return (isRangedAttack ? 12 : 9) + cover; // Fragile in melee, average vs archery
+  if (role === "beast") return Math.max(6, 8 + cover - sunderPen); // Low/minimal defense for beasts
+  if (role === "caster" || role === "healer") return Math.max(6, 9 + cover - sunderPen); // Fragile casters/healers
+  if (role === "stalker") return Math.max(6, 9 + cover - sunderPen); // Fast skirmisher, easy to hit
+  if (role === "archer") return Math.max(6, (isRangedAttack ? 12 : 9) + cover - sunderPen); // Fragile in melee, average vs archery
   // Melee NPCs: harder to hit
-  return 13 + Math.floor((u.atk || 1) / 2) + cover;
+  return Math.max(6, 13 + Math.floor((u.atk || 1) / 2) + cover - sunderPen);
 }
 
 export function findHealItem() {
@@ -235,6 +270,13 @@ export function startBattle(parsedEnemies, parsedAllies = [], { surprise = false
   combat.pendingRevival = null;
   combat.fallenLog = [];
   combat.armedSpell = null;
+  combat.armedBowTech = null;
+  combat.bowCooldowns = {};
+  combat.armedDaggerTech = null;
+  combat.daggerCooldowns = {};
+  combat.ironGuardRounds = 0;
+  combat.smokeVeilRounds = 0;
+  combat.envenomRounds = 0;
   combat.allyOrder = null;
   combat.concentration = null;
   combat.hexEffects = [];
@@ -405,6 +447,16 @@ export function startBattle(parsedEnemies, parsedAllies = [], { surprise = false
   combat.startedAt = performance.now();
   combat.bracing = false;
   combat.armedSpell = null;
+  combat.armedSwordTech = null;
+  combat.swordCooldowns = {};
+  combat.armedBowTech = null;
+  combat.bowCooldowns = {};
+  combat.armedDaggerTech = null;
+  combat.daggerCooldowns = {};
+  combat.battleCryRounds = 0;
+  combat.ironGuardRounds = 0;
+  combat.smokeVeilRounds = 0;
+  combat.envenomRounds = 0;
   combat.allyOrder = null;
   combat.concentration = null;
   combat.hexEffects = [];
@@ -486,9 +538,15 @@ export async function attackEnemyAt(en, hooks) {
   let note = `Missed ${en.name}`;
   if (hit) {
     const _venomBonus = (store.character?.venomCoating > 0) ? 2 : 0;
-    const dmg = (crit ? w.baseDmg + 3 : w.baseDmg) + _venomBonus;
+    const _cryBonus = (combat.battleCryRounds > 0) ? 2 : 0;
+    const _envenomBonus = (combat.envenomRounds > 0 && !w.wand) ? 2 : 0;
+    const dmg = (crit ? w.baseDmg + 3 : w.baseDmg) + _venomBonus + _cryBonus + _envenomBonus;
     await pushDiceFX(en.x, en.y, { finalTotal: total, label: crit ? "CRIT!" : "HIT!", dmgText: `-${dmg}`, color: crit ? "#facc15" : "#4ade80", isHit: true, isCrit: crit, mode: "player", fromX: viewState.player.x, fromY: viewState.player.y, tetherColor: "#f59e0b", fxStyle: getAttackFxStyle(w, w.ranged) });
     en.hp = Math.max(0, en.hp - dmg);
+    if (_envenomBonus > 0 && en.hp > 0) {
+      en.poisonTurns = Math.max(en.poisonTurns || 0, 2);
+      en.poisonDmg = Math.max(en.poisonDmg || 0, 2);
+    }
     if (en && en.hp <= 0) _awardCombatKillXP(en);
     note = `Hit ${en.name} (-${dmg})`;
   } else {
@@ -612,6 +670,7 @@ export async function resolvePendingRevivalRoll(forcedD20 = null) {
 async function runFaction(units, isAlly, events, hooks) {
   for (const u of units) {
     if (!combat.active || u.hp <= 0 || u.escaped) continue;
+    if ((u.sunderedTurns || 0) > 0) u.sunderedTurns -= 1;
     /* MAGIC_RUNFACTION_HOOK */
     if ((u.poisonTurns || 0) > 0) {
       const pd = Math.max(1, Number(u.poisonDmg) || 2);
@@ -628,6 +687,28 @@ async function runFaction(units, isAlly, events, hooks) {
         if (combat.enemies.filter((e) => e.hp > 0 && !e.escaped).length === 0) { finishBattle("victory", hooks); return "stop"; }
         continue;
       }
+    }
+    if ((u.bleedTurns || 0) > 0) {
+      const bd = Math.max(1, Number(u.bleedDmg) || 2);
+      u.hp = Math.max(0, u.hp - bd);
+      u.bleedTurns -= 1;
+      events.push(`${u.name} takes -${bd} bleed`);
+      await pushPopFX(u.x, u.y, `-${bd}`, "#ef4444", "BLEED");
+      if (u.hp <= 0) {
+        if (isAlly) {
+          await handleAllyDowned(u, events, hooks);
+          continue;
+        }
+        _awardCombatKillXP(u);
+        if (combat.enemies.filter((e) => e.hp > 0 && !e.escaped).length === 0) { finishBattle("victory", hooks); return "stop"; }
+        continue;
+      }
+    }
+    if ((u.stunned || 0) > 0) {
+      u.stunned -= 1;
+      events.push(`${u.name} is stunned and skips turn`);
+      await pushPopFX(u.x, u.y, "💫", "#facc15", "STUNNED");
+      continue;
     }
     if ((u.frozen || 0) > 0) {
       u.frozen -= 1;
@@ -824,7 +905,8 @@ async function runFaction(units, isAlly, events, hooks) {
       const isAquaticBeast = npcFxStyle === "beast_claw" && /\b(serpent|kraken|leviathan|kelpie|reef|river\s+drake|eel|lurker|tide)\b/i.test(String(u.name || ""));
       const tetherCol = isAquaticBeast ? "#2dd4bf" : (isAlly ? "#f59e0b" : "#ef4444");
       if (hit) {
-        const dmg = crit ? (u.dmg || 3) + 2 : (u.dmg || 3);
+        const _allyCryBonus = (isAlly && (combat.battleCryRounds || 0) > 0) ? 2 : 0;
+        const dmg = (crit ? (u.dmg || 3) + 2 : (u.dmg || 3)) + _allyCryBonus;
         await pushDiceFX(target.x, target.y, {
           finalTotal: total, label: crit ? "CRIT!" : "HIT!", dmgText: `-${dmg}`,
           color: isAlly ? "#38bdf8" : "#f87171", isHit: true, isCrit: crit, mode: isAlly ? "ally" : "enemy",
@@ -864,7 +946,10 @@ async function runFaction(units, isAlly, events, hooks) {
       return "done";
     };
 
-    if ((u.role === "archer" || u.role === "healer" || u.role === "caster") && d === 1) {
+    const _isRooted = !isAlly && (u.rootedTurns || 0) > 0;
+    if (_isRooted) u.rootedTurns -= 1;
+
+    if (!_isRooted && (u.role === "archer" || u.role === "healer" || u.role === "caster") && d === 1) {
       const away = stepAway(u, target, u.id);
       if (away.x !== u.x || away.y !== u.y) { u.x = away.x; u.y = away.y; continue; }
     }
@@ -872,6 +957,12 @@ async function runFaction(units, isAlly, events, hooks) {
     if (d <= u.range && hasClearShot(u, target)) {
       const res = await resolveNpcAttack();
       if (res === "stop") return;
+      continue;
+    }
+
+    if (_isRooted) {
+      events.push(`${u.name} is Hamstrung and cannot move`);
+      await pushPopFX(u.x, u.y, "⛓️", "#fb923c", "ROOTED");
       continue;
     }
 
@@ -963,6 +1054,37 @@ export async function runNonPlayerTurns(playerNote = "", skipEnemies = false, ho
   }
 
   combat.bracing = false; /* TAUNT_COOLDOWN_TICK */ if (combat.tauntCooldown > 0) combat.tauntCooldown -= 1;
+  if (combat.swordCooldowns && typeof combat.swordCooldowns === "object") {
+    for (const k of Object.keys(combat.swordCooldowns)) {
+      if (combat.swordCooldowns[k] > 0) combat.swordCooldowns[k] -= 1;
+    }
+  }
+  if (combat.bowCooldowns && typeof combat.bowCooldowns === "object") {
+    for (const k of Object.keys(combat.bowCooldowns)) {
+      if (combat.bowCooldowns[k] > 0) combat.bowCooldowns[k] -= 1;
+    }
+  }
+  if (combat.daggerCooldowns && typeof combat.daggerCooldowns === "object") {
+    for (const k of Object.keys(combat.daggerCooldowns)) {
+      if (combat.daggerCooldowns[k] > 0) combat.daggerCooldowns[k] -= 1;
+    }
+  }
+  if ((combat.battleCryRounds || 0) > 0) {
+    combat.battleCryRounds -= 1;
+    if (combat.battleCryRounds === 0) events.push("Battle Cry faded");
+  }
+  if ((combat.ironGuardRounds || 0) > 0) {
+    combat.ironGuardRounds -= 1;
+    if (combat.ironGuardRounds === 0) events.push("Iron Guard faded");
+  }
+  if ((combat.smokeVeilRounds || 0) > 0) {
+    combat.smokeVeilRounds -= 1;
+    if (combat.smokeVeilRounds === 0) events.push("Smoke Veil faded");
+  }
+  if ((combat.envenomRounds || 0) > 0) {
+    combat.envenomRounds -= 1;
+    if (combat.envenomRounds === 0) events.push("Envenom faded");
+  }
   combat.movedThisTurn = false;
   combat.pendingNote = "";
   combat.turnBusy = false;
@@ -979,6 +1101,16 @@ export function finishBattle(reason, hooks = {}) {
   combat.active = false;
   combat.turnBusy = false;
   combat.bracing = false;
+  combat.armedSwordTech = null;
+  combat.swordCooldowns = {};
+  combat.armedBowTech = null;
+  combat.bowCooldowns = {};
+  combat.armedDaggerTech = null;
+  combat.daggerCooldowns = {};
+  combat.battleCryRounds = 0;
+  combat.ironGuardRounds = 0;
+  combat.smokeVeilRounds = 0;
+  combat.envenomRounds = 0;
 
   // Sync companion HP & preserve unresolved knockdown saves
   const fallen = [];
@@ -1238,22 +1370,23 @@ export function finishBattle(reason, hooks = {}) {
     }
 
     hooks.syncUI?.();
-    hooks.openDrawer?.(true);
 
     if (reason === "victory") {
-    try {
-      if (typeof window !== "undefined") {
-        const rawList = slainSnapshot.length ? slainSnapshot : [];
-        const slainUnits = rawList
-          .filter(Boolean)
-          .map((e) => ({ name: e.name || "foe", kind: e.kind || "", ac: e.ac, hp: e.maxHp || e.hp || 1 }));
-        if (!slainUnits.length && typeof slain === "number" && slain > 0) {
-          for (let i = 0; i < slain; i++) slainUnits.push({ name: "fallen foe", kind: "", hp: 1 });
+      try {
+        if (typeof window !== "undefined") {
+          const rawList = slainSnapshot.length ? slainSnapshot : [];
+          const slainUnits = rawList
+            .filter(Boolean)
+            .map((e) => ({ name: e.name || "foe", kind: e.kind || "", ac: e.ac, hp: e.maxHp || e.hp || 1 }));
+          if (!slainUnits.length && typeof slain === "number" && slain > 0) {
+            for (let i = 0; i < slain; i++) slainUnits.push({ name: "fallen foe", kind: "", hp: 1 });
+          }
+          window.dispatchEvent(new CustomEvent("elderwild-ready-to-loot", { detail: { slain: slainUnits, allyNote } }));
         }
-        window.dispatchEvent(new CustomEvent("elderwild-ready-to-loot", { detail: { slain: slainUnits, allyNote } }));
-      }
-    } catch (e) { console.warn("ready-to-loot dispatch error:", e); }
-      // Handled locally in a single post-battle card (no redundant DM round-trip)
+      } catch (e) { console.warn("ready-to-loot dispatch error:", e); }
+      // Handled locally in the centered Battle Victory pop-up modal
+    } else {
+      hooks.openDrawer?.(true);
     }
   }, 550);
 }
@@ -1391,7 +1524,7 @@ export async function castPlayerSpell(spellId, tx, ty, hooks = {}) {
   if (!hasWandEquipped(store.character)) {
     hooks.setTicker?.("Equip a Wand to cast spells.");
     combat.armedSpell = null;
-  combat.allyOrder = null;
+    combat.allyOrder = null;
     return false;
   }
   const sp = SPELL_BY_ID[spellId];
@@ -1428,7 +1561,7 @@ export async function castPlayerSpell(spellId, tx, ty, hooks = {}) {
     }
     combat.turnBusy = true;
     combat.armedSpell = null;
-  combat.allyOrder = null;
+    combat.allyOrder = null;
     let note = "";
 
     if (sp.id === "heal") {
@@ -1495,7 +1628,7 @@ export async function castPlayerSpell(spellId, tx, ty, hooks = {}) {
     }
     combat.turnBusy = true;
     combat.armedSpell = null;
-  combat.allyOrder = null;
+    combat.allyOrder = null;
     combat.lastControlCast = { spellId: null, targetId: null };
     combat.hexEffects = combat.hexEffects.filter((h) => !(h.x === tx && h.y === ty));
     const hexRounds = sp.id === "lava" ? (wx.lavaRounds || 2) : 2;
@@ -1663,4 +1796,728 @@ export async function triggerPlayerTaunt(hooks = {}) {
   hooks.syncUI?.();
   return true;
 }
+
+// === BEGIN SWORD MASTERY COMBAT ENGINE ===
+export function shouldCombatClickMoveInsteadOfSwordTech(armedTechId, { dist, blocked, hasEnemy, hasAlly, isSelf }) {
+  if (!armedTechId || dist !== 1 || blocked || hasEnemy || hasAlly || isSelf) return false;
+  const tech = SWORD_TECH_BY_ID[armedTechId];
+  return Boolean(tech && tech.target === "enemy");
+}
+
+export async function executeSwordTech(techId, tx, ty, hooks = {}) {
+  if (!combat.active || combat.turnBusy || !combat.surpriseChecked || combat.pendingRevival) return false;
+  if (combat.concentration && combat.concentration.roundsLeft > 0) {
+    hooks.setTicker?.("✨ Concentrating — turn locked until spell finishes.");
+    return false;
+  }
+  const style = getEquippedWeaponType(store.character);
+  if (style !== "heavy_sword" && style !== "light_sword") {
+    hooks.setTicker?.("Equip a heavy or light sword to use Sword Techniques.");
+    combat.armedSwordTech = null;
+    return false;
+  }
+  const tech = SWORD_TECH_BY_ID[techId];
+  if (!tech) return false;
+  const allowedIds = style === "heavy_sword" ? HEAVY_SWORD_TECH_IDS : LIGHT_SWORD_TECH_IDS;
+  if (!allowedIds.includes(techId)) {
+    hooks.setTicker?.(
+      style === "heavy_sword"
+        ? `${tech.name} requires a Light Sword (Longsword / Sabre).`
+        : `${tech.name} requires a Heavy Sword (Broadsword / Greatsword).`
+    );
+    combat.armedSwordTech = null;
+    return false;
+  }
+  const ss = ensureSwordSkill(store.character, style);
+  if (!ss.learned.includes(techId)) {
+    hooks.setTicker?.(`${tech.name} is not learned yet.`);
+    return false;
+  }
+  if (!combat.swordCooldowns || typeof combat.swordCooldowns !== "object") combat.swordCooldowns = {};
+  const cdLeft = Number(combat.swordCooldowns[techId]) || 0;
+  if (cdLeft > 0) {
+    hooks.setTicker?.(`${tech.name} is on cooldown (${cdLeft} round${cdLeft > 1 ? "s" : ""} left).`);
+    return false;
+  }
+
+  const w = weaponInfo();
+  const cryBonus = (combat.battleCryRounds || 0) > 0 ? 2 : 0;
+  const venomBonus = (store.character?.venomCoating > 0) ? 2 : 0;
+
+  // 1. Rush — free sprint up to 3 hexes without ending turn
+  if (tech.id === "rush") {
+    const d = distDet(viewState.player, { x: tx, y: ty });
+    if (d < 1 || d > (tech.range || 3)) {
+      hooks.setTicker?.("Rush target must be within 1–3 hexes.");
+      return false;
+    }
+    if (isBlocked(tx, ty) || isHexWallBlocked(tx, ty)) {
+      hooks.setTicker?.("That hex is blocked.");
+      return false;
+    }
+    if (combat.enemies.some((u) => u.hp > 0 && !u.escaped && u.x === tx && u.y === ty)) {
+      hooks.setTicker?.("Rush to an open hex next to an enemy.");
+      return false;
+    }
+    if (combat.allies.some((a) => a.hp > 0 && !a.escaped && a.x === tx && a.y === ty)) {
+      hooks.setTicker?.("That hex is occupied by an ally.");
+      return false;
+    }
+    const fromX = viewState.player.x;
+    const fromY = viewState.player.y;
+    viewState.player = { x: tx, y: ty };
+    combat.swordCooldowns.rush = tech.cd || 2;
+    combat.armedSwordTech = null;
+    combat.movedThisTurn = true;
+    await pushPopFX(tx, ty, "⚡", "#facc15", "RUSH!", {
+      fromX, fromY, tetherColor: "#facc15", fxStyle: "sword_rush", dur: 620, flightMs: 320, isHit: true
+    });
+    if (await applyHexHazardOnEnter(null, tx, ty, true, null, hooks)) return true;
+    revealDetailAroundPlayer();
+    updateCameraTarget(false);
+    if (viewState.escapeHex && tx === viewState.escapeHex.x && ty === viewState.escapeHex.y) {
+      await attemptCombatEscape(hooks);
+      return true;
+    }
+    combat.turnBusy = false;
+    hooks.setTicker?.("⚡ Rushed! You can still Attack or use another technique this turn.");
+    hooks.syncUI?.();
+    return true;
+  }
+
+  // 2. Battle Cry — free party buff (+2 DMG for 2 rounds + glowing aura)
+  if (tech.id === "battle_cry") {
+    combat.battleCryRounds = 2;
+    combat.swordCooldowns.battle_cry = tech.cd || 4;
+    combat.armedSwordTech = null;
+    await pushPopFX(viewState.player.x, viewState.player.y, "🔥+2", "#facc15", "BATTLE CRY!", {
+      fromX: viewState.player.x, fromY: viewState.player.y, tetherColor: "#f59e0b", fxStyle: "sword_battle_cry", dur: 820, flightMs: 260, isHit: true
+    });
+    for (const a of (combat.allies || [])) {
+      if (!a || a.hp <= 0 || a.escaped) continue;
+      pushPopFX(a.x, a.y, "+2 DMG", "#fde047", "INSPIRED");
+    }
+    hooks.setTicker?.("🔥 Battle Cry! You and your party gain +2 Attack Damage for 2 rounds — you can still act!");
+    hooks.syncUI?.();
+    return true;
+  }
+
+  // 2b. Iron Guard (Heavy) — free stance restoring +2 Soak and granting +2 DEF for 2 rounds
+  if (tech.id === "iron_guard") {
+    const sk = ensureSoakPool(store.character);
+    if (sk.max > 0) {
+      sk.current = Math.min(sk.max, sk.current + 2);
+      saveState();
+    }
+    combat.ironGuardRounds = 2;
+    combat.swordCooldowns.iron_guard = tech.cd || 3;
+    combat.armedSwordTech = null;
+    await pushPopFX(viewState.player.x, viewState.player.y, "🛡️+2", "#60a5fa", "IRON GUARD!", {
+      fromX: viewState.player.x, fromY: viewState.player.y, tetherColor: "#60a5fa", fxStyle: "sword_iron_guard", dur: 760, flightMs: 240, isHit: true
+    });
+    hooks.setTicker?.("🛡️ Iron Guard! +2 Soak restored and +2 DEF for 2 rounds — you can still act!");
+    hooks.syncUI?.();
+    return true;
+  }
+
+  // 3. Whirlwind — 360° melee sweep hitting every adjacent enemy
+  if (tech.id === "whirlwind") {
+    const adj = (combat.enemies || []).filter((e) => e && e.hp > 0 && !e.escaped && distDet(viewState.player, e) <= 1);
+    if (!adj.length) {
+      hooks.setTicker?.("No adjacent enemies for Whirlwind.");
+      return false;
+    }
+    combat.turnBusy = true;
+    combat.swordCooldowns.whirlwind = tech.cd || 3;
+    combat.armedSwordTech = null;
+    await pushPopFX(viewState.player.x, viewState.player.y, "🌀", "#e2e8f0", "WHIRLWIND!", {
+      fromX: viewState.player.x, fromY: viewState.player.y, tetherColor: "#cbd5e1", fxStyle: "sword_whirlwind", dur: 760, flightMs: 240, isHit: true
+    });
+    let hits = 0;
+    let totalDmg = 0;
+    for (const en of adj) {
+      const d20 = Math.floor(Math.random() * 20) + 1;
+      const total = d20 + w.atkBonus;
+      const hit = d20 === 20 || (d20 !== 1 && total >= unitDefense(en, false));
+      const crit = d20 === 20;
+      if (hit) {
+        const dmg = Math.max(2, w.baseDmg - 1) + (crit ? 3 : 0) + venomBonus + cryBonus;
+        hits += 1;
+        totalDmg += dmg;
+        await pushDiceFX(en.x, en.y, {
+          finalTotal: total, label: crit ? "CRIT!" : "CLEAVE!", dmgText: `-${dmg}`,
+          color: crit ? "#facc15" : "#4ade80", isHit: true, isCrit: crit, mode: "player",
+          fromX: viewState.player.x, fromY: viewState.player.y, tetherColor: "#cbd5e1", fxStyle: "melee"
+        });
+        en.hp = Math.max(0, en.hp - dmg);
+        if (en.hp <= 0) _awardCombatKillXP(en);
+      } else {
+        await pushDiceFX(en.x, en.y, {
+          finalTotal: total, label: "MISS", color: "#94a3b8", isHit: false, mode: "player",
+          fromX: viewState.player.x, fromY: viewState.player.y, tetherColor: "#cbd5e1", fxStyle: "melee"
+        });
+      }
+    }
+    const note = hits > 0 ? `Whirlwind hit ${hits}/${adj.length} foes (-${totalDmg} total)` : "Whirlwind missed";
+    if (combat.enemies.filter((e) => e.hp > 0 && !e.escaped).length === 0) {
+      finishBattle("victory", hooks);
+      return true;
+    }
+    const wasSurp = combat.surprise;
+    combat.surprise = false;
+    setTimeout(() => runNonPlayerTurns(note, wasSurp, hooks), 160);
+    return true;
+  }
+
+  // 4. Single-target adjacent melee techniques (Rend, Execute, Crush, Stun, Hamstring)
+  const en = (combat.enemies || []).find((e) => e && e.hp > 0 && !e.escaped && e.x === tx && e.y === ty);
+  if (!en) {
+    hooks.setTicker?.(`Click an adjacent enemy for ${tech.name}.`);
+    return false;
+  }
+  if (distDet(viewState.player, en) > 1) {
+    hooks.setTicker?.(`${en.name} is out of melee range for ${tech.name}.`);
+    return false;
+  }
+
+  combat.turnBusy = true;
+  combat.swordCooldowns[techId] = tech.cd || 2;
+  combat.armedSwordTech = null;
+
+  // Flurry (Light) — rapid twin-blade combo (two swift strikes)
+  if (tech.id === "flurry") {
+    let hits = 0;
+    let totalDmg = 0;
+    const perHitBase = Math.max(2, Math.round(w.baseDmg * 0.65));
+    for (let strike = 0; strike < 2; strike++) {
+      if (en.hp <= 0) break;
+      const d20 = Math.floor(Math.random() * 20) + 1;
+      const total = d20 + w.atkBonus;
+      const hit = d20 === 20 || (d20 !== 1 && total >= unitDefense(en, false));
+      const crit = d20 === 20;
+      if (hit) {
+        const dmg = perHitBase + (crit ? 3 : 0) + venomBonus + cryBonus;
+        hits += 1;
+        totalDmg += dmg;
+        await pushDiceFX(en.x, en.y, {
+          finalTotal: total, label: crit ? "CRIT FLURRY!" : (strike === 0 ? "STRIKE 1!" : "STRIKE 2!"), dmgText: `-${dmg}`,
+          color: crit ? "#facc15" : "#38bdf8", isHit: true, isCrit: crit, mode: "player",
+          fromX: viewState.player.x, fromY: viewState.player.y, tetherColor: "#38bdf8", fxStyle: "sword_flurry"
+        });
+        en.hp = Math.max(0, en.hp - dmg);
+        if (en.hp <= 0) _awardCombatKillXP(en);
+      } else {
+        await pushDiceFX(en.x, en.y, {
+          finalTotal: total, label: "MISS", color: "#94a3b8", isHit: false, mode: "player",
+          fromX: viewState.player.x, fromY: viewState.player.y, tetherColor: "#94a3b8", fxStyle: "sword_flurry"
+        });
+      }
+    }
+    const flurryNote = hits > 0 ? `Flurry struck ${en.name} ${hits}/2 times (-${totalDmg})` : `Flurry missed ${en.name}`;
+    if (combat.enemies.filter((e) => e.hp > 0 && !e.escaped).length === 0) {
+      finishBattle("victory", hooks);
+      return true;
+    }
+    const wasSurp = combat.surprise;
+    combat.surprise = false;
+    setTimeout(() => runNonPlayerTurns(flurryNote, wasSurp, hooks), 160);
+    return true;
+  }
+
+  const atkMod = tech.id === "crush" ? -2 : 0;
+  const d20 = Math.floor(Math.random() * 20) + 1;
+  const total = d20 + w.atkBonus + atkMod;
+  const hit = d20 === 20 || (d20 !== 1 && total >= unitDefense(en, false));
+  const crit = d20 === 20;
+
+  let note = `${tech.name} missed ${en.name}`;
+  if (hit) {
+    let dmg = w.baseDmg;
+    let label = crit ? "CRIT!" : `${tech.name.toUpperCase()}!`;
+    let color = crit ? "#facc15" : "#4ade80";
+
+    if (tech.id === "rend") {
+      dmg = w.baseDmg + (crit ? 3 : 0) + venomBonus + cryBonus;
+      en.bleedTurns = 2;
+      en.bleedDmg = Math.max(2, Math.round(w.baseDmg * 0.5));
+      label = crit ? "CRIT REND!" : "REND!";
+      color = "#ef4444";
+      note = `Rend hit ${en.name} (-${dmg}, Bleed ${en.bleedDmg}/r 2r)`;
+    } else if (tech.id === "execute") {
+      const belowHalf = en.hp < (en.maxHp || en.hp) * 0.5;
+      dmg = (belowHalf ? w.baseDmg * 2 : w.baseDmg) + (crit ? 3 : 0) + venomBonus + cryBonus;
+      label = belowHalf ? (crit ? "CRIT EXEC!" : "EXECUTE!") : (crit ? "CRIT!" : "STRIKE!");
+      color = belowHalf ? "#f87171" : "#facc15";
+      note = belowHalf ? `Execute devastated ${en.name} (-${dmg})` : `Execute hit ${en.name} (-${dmg})`;
+    } else if (tech.id === "crush") {
+      dmg = w.baseDmg + 4 + (crit ? 3 : 0) + venomBonus + cryBonus;
+      label = crit ? "CRIT CRUSH!" : "CRUSH!";
+      color = "#fb923c";
+      note = `Crush smashed ${en.name} (-${dmg})`;
+    } else if (tech.id === "stun") {
+      dmg = Math.max(2, Math.floor(w.baseDmg * 0.6)) + (crit ? 2 : 0) + venomBonus + cryBonus;
+      en.stunned = 1;
+      label = crit ? "CRIT STUN!" : "STUNNED!";
+      color = "#facc15";
+      note = `Stunned ${en.name} (-${dmg}, knocked back & stunned 1r)`;
+    } else if (tech.id === "hamstring") {
+      dmg = w.baseDmg + (crit ? 3 : 0) + venomBonus + cryBonus;
+      en.rootedTurns = 2;
+      label = crit ? "CRIT ROOT!" : "HAMSTRUNG!";
+      color = "#fb923c";
+      note = `Hamstrung ${en.name} (-${dmg}, rooted 2r)`;
+    } else if (tech.id === "sunder") {
+      dmg = w.baseDmg + 2 + (crit ? 3 : 0) + venomBonus + cryBonus;
+      en.sunderedTurns = 2;
+      label = crit ? "CRIT SUNDER!" : "SUNDERED!";
+      color = "#f87171";
+      note = `Sundered ${en.name} (-${dmg}, -3 DEF 2r)`;
+    }
+
+    await pushDiceFX(en.x, en.y, {
+      finalTotal: total, label, dmgText: `-${dmg}`, color, isHit: true, isCrit: crit, mode: "player",
+      fromX: viewState.player.x, fromY: viewState.player.y, tetherColor: color, fxStyle: tech.fxStyle
+    });
+    en.hp = Math.max(0, en.hp - dmg);
+    if (tech.id === "stun" && en.hp > 0) {
+      const away = stepAway(en, viewState.player, en.id);
+      if (away.x !== en.x || away.y !== en.y) {
+        en.x = away.x;
+        en.y = away.y;
+        await applyHexHazardOnEnter(en, en.x, en.y, false, null, hooks);
+      }
+    }
+    if (en.hp <= 0) _awardCombatKillXP(en);
+  } else {
+    await pushDiceFX(en.x, en.y, {
+      finalTotal: total, label: "MISS", color: "#94a3b8", isHit: false, mode: "player",
+      fromX: viewState.player.x, fromY: viewState.player.y, tetherColor: "#94a3b8", fxStyle: tech.fxStyle
+    });
+  }
+
+  if (combat.enemies.filter((e) => e.hp > 0 && !e.escaped).length === 0) {
+    finishBattle("victory", hooks);
+    return true;
+  }
+  const wasSurp = combat.surprise;
+  combat.surprise = false;
+  setTimeout(() => runNonPlayerTurns(note, wasSurp, hooks), 160);
+  return true;
+}
+// === END SWORD MASTERY COMBAT ENGINE ===
+
+// === BEGIN BOW & CROSSBOW MASTERY COMBAT ENGINE ===
+export function shouldCombatClickMoveInsteadOfBowTech(armedTechId, { dist, blocked, hasEnemy, hasAlly, isSelf }) {
+  if (!armedTechId || dist !== 1 || blocked || hasEnemy || hasAlly || isSelf) return false;
+  const tech = BOW_TECH_BY_ID[armedTechId];
+  return Boolean(tech && tech.target === "enemy");
+}
+
+export async function executeBowTech(techId, tx, ty, hooks = {}) {
+  if (!combat.active || combat.turnBusy || !combat.surpriseChecked || combat.pendingRevival) return false;
+  if (combat.concentration && combat.concentration.roundsLeft > 0) {
+    hooks.setTicker?.("✨ Concentrating — turn locked until spell finishes.");
+    return false;
+  }
+  if (!hasBowEquipped(store.character)) {
+    hooks.setTicker?.("Equip a bow or crossbow to use Bow Techniques.");
+    combat.armedBowTech = null;
+    return false;
+  }
+  const tech = BOW_TECH_BY_ID[techId];
+  if (!tech) return false;
+  const bs = ensureBowSkill(store.character);
+  if (!bs.learned.includes(techId)) {
+    hooks.setTicker?.(`${tech.name} is not learned yet.`);
+    return false;
+  }
+  if (!combat.bowCooldowns || typeof combat.bowCooldowns !== "object") combat.bowCooldowns = {};
+  const cdLeft = Number(combat.bowCooldowns[techId]) || 0;
+  if (cdLeft > 0) {
+    hooks.setTicker?.(`${tech.name} is on cooldown (${cdLeft} round${cdLeft > 1 ? "s" : ""} left).`);
+    return false;
+  }
+
+  const w = weaponInfo();
+  const wx = _combatWx();
+  const cryBonus = (combat.battleCryRounds || 0) > 0 ? 2 : 0;
+  const venomBonus = (store.character?.venomCoating > 0) ? 2 : 0;
+
+  // 1. Backstep — free tactical retreat up to 2 hexes without ending turn
+  if (tech.id === "backstep") {
+    const d = distDet(viewState.player, { x: tx, y: ty });
+    if (d < 1 || d > (tech.range || 2)) {
+      hooks.setTicker?.("Backstep target must be within 1–2 hexes.");
+      return false;
+    }
+    if (isBlocked(tx, ty) || isHexWallBlocked(tx, ty)) {
+      hooks.setTicker?.("That hex is blocked.");
+      return false;
+    }
+    if (combat.enemies.some((u) => u.hp > 0 && !u.escaped && u.x === tx && u.y === ty)) {
+      hooks.setTicker?.("Backstep to an open hex.");
+      return false;
+    }
+    if (combat.allies.some((a) => a.hp > 0 && !a.escaped && a.x === tx && a.y === ty)) {
+      hooks.setTicker?.("That hex is occupied by an ally.");
+      return false;
+    }
+    const fromX = viewState.player.x;
+    const fromY = viewState.player.y;
+    viewState.player = { x: tx, y: ty };
+    combat.bowCooldowns.backstep = tech.cd || 2;
+    combat.armedBowTech = null;
+    combat.movedThisTurn = true;
+    await pushPopFX(tx, ty, "💨", "#34d399", "BACKSTEP!", {
+      fromX, fromY, tetherColor: "#34d399", fxStyle: "bow_backstep", dur: 580, flightMs: 280, isHit: true
+    });
+    if (await applyHexHazardOnEnter(null, tx, ty, true, null, hooks)) return true;
+    revealDetailAroundPlayer();
+    updateCameraTarget(false);
+    if (viewState.escapeHex && tx === viewState.escapeHex.x && ty === viewState.escapeHex.y) {
+      await attemptCombatEscape(hooks);
+      return true;
+    }
+    combat.turnBusy = false;
+    hooks.setTicker?.("💨 Backstepped! You can still shoot or use another technique this turn.");
+    hooks.syncUI?.();
+    return true;
+  }
+
+  // 2. Volley — rains arrows/bolts on target hex and all adjacent living enemies
+  if (tech.id === "volley") {
+    const center = { x: tx, y: ty };
+    const dist = distDet(viewState.player, center);
+    if (dist < 1 || dist > w.range) {
+      hooks.setTicker?.(`Volley target must be within range (${w.range}).`);
+      return false;
+    }
+    if (dist > 1 && !hasLineOfSight(viewState.player, center)) {
+      hooks.setTicker?.("No line of sight to that hex.");
+      return false;
+    }
+    const targets = (combat.enemies || []).filter((e) => e && e.hp > 0 && !e.escaped && distDet(e, center) <= 1);
+    if (!targets.length) {
+      hooks.setTicker?.("No enemies in Volley area around that hex.");
+      return false;
+    }
+    combat.turnBusy = true;
+    combat.bowCooldowns.volley = tech.cd || 3;
+    combat.armedBowTech = null;
+    await pushPopFX(tx, ty, "🏹", "#34d399", "VOLLEY!", {
+      fromX: viewState.player.x, fromY: viewState.player.y, tetherColor: "#34d399", fxStyle: "bow_volley", dur: 760, flightMs: 320, isHit: true
+    });
+    let hits = 0;
+    let totalDmg = 0;
+    for (const en of targets) {
+      const distToEn = distDet(viewState.player, en);
+      const fogPen = distToEn >= 3 ? (wx.fogLongShotAtkDelta || 0) : 0;
+      const d20 = Math.floor(Math.random() * 20) + 1;
+      const total = d20 + w.atkBonus + fogPen;
+      const hit = d20 === 20 || (d20 !== 1 && total >= unitDefense(en, true));
+      const crit = d20 === 20;
+      if (hit) {
+        const dmg = Math.max(2, w.baseDmg - 1) + (crit ? 3 : 0) + venomBonus + cryBonus;
+        hits += 1;
+        totalDmg += dmg;
+        await pushDiceFX(en.x, en.y, {
+          finalTotal: total, label: crit ? "CRIT!" : "VOLLEY!", dmgText: `-${dmg}`,
+          color: crit ? "#facc15" : "#34d399", isHit: true, isCrit: crit, mode: "player",
+          fromX: viewState.player.x, fromY: viewState.player.y, tetherColor: "#34d399", fxStyle: "arrow"
+        });
+        en.hp = Math.max(0, en.hp - dmg);
+        if (en.hp <= 0) _awardCombatKillXP(en);
+      } else {
+        await pushDiceFX(en.x, en.y, {
+          finalTotal: total, label: "MISS", color: "#94a3b8", isHit: false, mode: "player",
+          fromX: viewState.player.x, fromY: viewState.player.y, tetherColor: "#34d399", fxStyle: "arrow"
+        });
+      }
+    }
+    const note = hits > 0 ? `Volley hit ${hits}/${targets.length} foes (-${totalDmg} total)` : "Volley missed";
+    if (combat.enemies.filter((e) => e.hp > 0 && !e.escaped).length === 0) {
+      finishBattle("victory", hooks);
+      return true;
+    }
+    const wasSurp = combat.surprise;
+    combat.surprise = false;
+    setTimeout(() => runNonPlayerTurns(note, wasSurp, hooks), 160);
+    return true;
+  }
+
+  // 3. Single-target ranged shots (Aimed Shot, Pinning Shot, Piercing Shot, Poison Arrow)
+  const en = (combat.enemies || []).find((e) => e && e.hp > 0 && !e.escaped && e.x === tx && e.y === ty);
+  if (!en) {
+    hooks.setTicker?.(`Click an enemy in range for ${tech.name}.`);
+    return false;
+  }
+  const dist = distDet(viewState.player, en);
+  if (dist > w.range) {
+    hooks.setTicker?.(`${en.name} is out of range (Range ${w.range}).`);
+    return false;
+  }
+  if (dist > 1 && !hasLineOfSight(viewState.player, en)) {
+    hooks.setTicker?.(`${en.name} is behind a wall or solid cover — no line of sight.`);
+    return false;
+  }
+
+  combat.turnBusy = true;
+  combat.bowCooldowns[techId] = tech.cd || 2;
+  combat.armedBowTech = null;
+
+  const fogPen = dist >= 3 ? (wx.fogLongShotAtkDelta || 0) : 0;
+  const coverBonus = getTerrain(en.x, en.y) === "cover" ? 2 : 0;
+  let atkDelta = 0;
+  let targetDef = unitDefense(en, true);
+  if (tech.id === "aimed_shot") {
+    atkDelta = 3;
+    targetDef = Math.max(8, targetDef - coverBonus);
+  } else if (tech.id === "piercing_shot") {
+    atkDelta = 1;
+    targetDef = Math.max(8, targetDef - coverBonus - 2);
+  }
+
+  const d20 = Math.floor(Math.random() * 20) + 1;
+  const total = d20 + w.atkBonus + fogPen + atkDelta;
+  const hit = d20 === 20 || (d20 !== 1 && total >= targetDef);
+  const crit = d20 === 20;
+
+  let note = `${tech.name} missed ${en.name}`;
+  if (hit) {
+    let dmg = w.baseDmg + (crit ? 3 : 0) + venomBonus + cryBonus;
+    let label = crit ? "CRIT!" : `${tech.name.toUpperCase()}!`;
+    let color = crit ? "#facc15" : "#34d399";
+
+    if (tech.id === "aimed_shot") {
+      dmg = w.baseDmg + 2 + (crit ? 3 : 0) + venomBonus + cryBonus;
+      label = crit ? "CRIT AIMED!" : "AIMED!";
+      color = "#facc15";
+      note = `Aimed Shot hit ${en.name} (-${dmg})`;
+    } else if (tech.id === "pinning_shot") {
+      en.rootedTurns = 2;
+      label = crit ? "CRIT PIN!" : "PINNED!";
+      color = "#f97316";
+      note = `Pinning Shot hit ${en.name} (-${dmg}, rooted 2r)`;
+    } else if (tech.id === "piercing_shot") {
+      dmg = w.baseDmg + 4 + (crit ? 3 : 0) + venomBonus + cryBonus;
+      label = crit ? "CRIT PIERCE!" : "PIERCED!";
+      color = "#38bdf8";
+      note = `Piercing Shot skewered ${en.name} (-${dmg})`;
+    } else if (tech.id === "poison_arrow") {
+      en.poisonTurns = 2;
+      en.poisonDmg = Math.max(2, Math.round(w.baseDmg * 0.5));
+      label = crit ? "CRIT VENOM!" : "POISONED!";
+      color = "#84cc16";
+      note = `Poison Arrow hit ${en.name} (-${dmg}, Poison ${en.poisonDmg}/r 2r)`;
+    }
+
+    await pushDiceFX(en.x, en.y, {
+      finalTotal: total, label, dmgText: `-${dmg}`, color, isHit: true, isCrit: crit, mode: "player",
+      fromX: viewState.player.x, fromY: viewState.player.y, tetherColor: color, fxStyle: tech.fxStyle
+    });
+    en.hp = Math.max(0, en.hp - dmg);
+    if (en.hp <= 0) _awardCombatKillXP(en);
+  } else {
+    await pushDiceFX(en.x, en.y, {
+      finalTotal: total, label: "MISS", color: "#94a3b8", isHit: false, mode: "player",
+      fromX: viewState.player.x, fromY: viewState.player.y, tetherColor: "#94a3b8", fxStyle: tech.fxStyle
+    });
+  }
+
+  if (combat.enemies.filter((e) => e.hp > 0 && !e.escaped).length === 0) {
+    finishBattle("victory", hooks);
+    return true;
+  }
+  const wasSurp = combat.surprise;
+  combat.surprise = false;
+  setTimeout(() => runNonPlayerTurns(note, wasSurp, hooks), 160);
+  return true;
+}
+// === END BOW & CROSSBOW MASTERY COMBAT ENGINE ===
+
+// === BEGIN DAGGER & SKIRMISHER MASTERY COMBAT ENGINE ===
+export function shouldCombatClickMoveInsteadOfDaggerTech(armedTechId, { dist, blocked, hasEnemy, hasAlly, isSelf }) {
+  if (!armedTechId || dist !== 1 || blocked || hasEnemy || hasAlly || isSelf) return false;
+  const tech = DAGGER_TECH_BY_ID[armedTechId];
+  return Boolean(tech && tech.target === "enemy");
+}
+
+export async function executeDaggerTech(techId, tx, ty, hooks = {}) {
+  if (!combat.active || combat.turnBusy || !combat.surpriseChecked || combat.pendingRevival) return false;
+  if (combat.concentration && combat.concentration.roundsLeft > 0) {
+    hooks.setTicker?.("✨ Concentrating — turn locked until spell finishes.");
+    return false;
+  }
+  if (!hasDaggerEquipped(store.character)) {
+    hooks.setTicker?.("Equip a dagger, dirk, knife, or stiletto to use Dagger Techniques.");
+    combat.armedDaggerTech = null;
+    return false;
+  }
+  const tech = DAGGER_TECH_BY_ID[techId];
+  if (!tech) return false;
+  const ds = ensureDaggerSkill(store.character);
+  if (!ds.learned.includes(techId)) {
+    hooks.setTicker?.(`${tech.name} is not learned yet.`);
+    return false;
+  }
+  if (!combat.daggerCooldowns || typeof combat.daggerCooldowns !== "object") combat.daggerCooldowns = {};
+  const cdLeft = Number(combat.daggerCooldowns[techId]) || 0;
+  if (cdLeft > 0) {
+    hooks.setTicker?.(`${tech.name} is on cooldown (${cdLeft} round${cdLeft > 1 ? "s" : ""} left).`);
+    return false;
+  }
+
+  const w = weaponInfo();
+  const cryBonus = (combat.battleCryRounds || 0) > 0 ? 2 : 0;
+  const venomBonus = (store.character?.venomCoating > 0) ? 2 : 0;
+  const envenomBonus = (combat.envenomRounds || 0) > 0 ? 2 : 0;
+
+  // 1. Shadowstep — free shadow blink up to 3 open hexes without ending turn
+  if (tech.id === "shadowstep") {
+    const d = distDet(viewState.player, { x: tx, y: ty });
+    if (d < 1 || d > (tech.range || 3)) {
+      hooks.setTicker?.("Shadowstep target must be within 1–3 hexes.");
+      return false;
+    }
+    if (isBlocked(tx, ty) || isHexWallBlocked(tx, ty)) {
+      hooks.setTicker?.("That hex is blocked.");
+      return false;
+    }
+    if (combat.enemies.some((u) => u.hp > 0 && !u.escaped && u.x === tx && u.y === ty)) {
+      hooks.setTicker?.("Shadowstep to an open hex.");
+      return false;
+    }
+    if (combat.allies.some((a) => a.hp > 0 && !a.escaped && a.x === tx && a.y === ty)) {
+      hooks.setTicker?.("That hex is occupied by an ally.");
+      return false;
+    }
+    const fromX = viewState.player.x;
+    const fromY = viewState.player.y;
+    viewState.player = { x: tx, y: ty };
+    combat.daggerCooldowns.shadowstep = tech.cd || 2;
+    combat.armedDaggerTech = null;
+    combat.movedThisTurn = true;
+    await pushPopFX(tx, ty, "🌑", "#22d3ee", "SHADOWSTEP!", {
+      fromX, fromY, tetherColor: "#22d3ee", fxStyle: "dagger_shadowstep", dur: 600, flightMs: 280, isHit: true
+    });
+    if (await applyHexHazardOnEnter(null, tx, ty, true, null, hooks)) return true;
+    revealDetailAroundPlayer();
+    updateCameraTarget(false);
+    if (viewState.escapeHex && tx === viewState.escapeHex.x && ty === viewState.escapeHex.y) {
+      await attemptCombatEscape(hooks);
+      return true;
+    }
+    combat.turnBusy = false;
+    hooks.setTicker?.("🌑 Shadowstepped! You can still strike or use another technique this turn.");
+    hooks.syncUI?.();
+    return true;
+  }
+
+  // 2. Smoke Bomb — free self-buff (+3 DEF for 2 rounds & empowers Backstab)
+  if (tech.id === "smoke_bomb") {
+    combat.smokeVeilRounds = 2;
+    combat.daggerCooldowns.smoke_bomb = tech.cd || 3;
+    combat.armedDaggerTech = null;
+    await pushPopFX(viewState.player.x, viewState.player.y, "🌫️+3", "#67e8f9", "SMOKE VEIL!", {
+      fromX: viewState.player.x, fromY: viewState.player.y, tetherColor: "#22d3ee", fxStyle: "dagger_smoke", dur: 760, flightMs: 240, isHit: true
+    });
+    hooks.setTicker?.("🌫️ Smoke Bomb! +3 DEF and Backstab empowered for 2 rounds — you can still act!");
+    hooks.syncUI?.();
+    return true;
+  }
+
+  // 3. Envenom — free blade coating (+2 DMG & Poison 2r for 2 rounds)
+  if (tech.id === "envenom") {
+    combat.envenomRounds = 2;
+    combat.daggerCooldowns.envenom = tech.cd || 3;
+    combat.armedDaggerTech = null;
+    await pushPopFX(viewState.player.x, viewState.player.y, "☠️+2", "#84cc16", "ENVENOMED!", {
+      fromX: viewState.player.x, fromY: viewState.player.y, tetherColor: "#84cc16", fxStyle: "dagger_envenom", dur: 740, flightMs: 240, isHit: true
+    });
+    hooks.setTicker?.("☠️ Envenom! Blades deal +2 DMG and inflict Poison for 2 rounds — you can still act!");
+    hooks.syncUI?.();
+    return true;
+  }
+
+  // 4. Enemy-targeting dagger techniques (Backstab, Throwing Knives, Eviscerate)
+  const en = (combat.enemies || []).find((e) => e && e.hp > 0 && !e.escaped && e.x === tx && e.y === ty);
+  if (!en) {
+    hooks.setTicker?.(`Click a valid enemy for ${tech.name}.`);
+    return false;
+  }
+  const dist = distDet(viewState.player, en);
+  const maxRng = tech.id === "throwing_knives" ? (tech.range || 3) : 1;
+  if (dist > maxRng) {
+    hooks.setTicker?.(`${en.name} is out of range (Range ${maxRng}).`);
+    return false;
+  }
+  if (tech.id === "throwing_knives" && dist > 1 && !hasLineOfSight(viewState.player, en)) {
+    hooks.setTicker?.(`${en.name} is behind a wall or solid cover — no line of sight.`);
+    return false;
+  }
+
+  combat.turnBusy = true;
+  combat.daggerCooldowns[techId] = tech.cd || 2;
+  combat.armedDaggerTech = null;
+
+  const isRangedThrow = tech.id === "throwing_knives";
+  const atkDelta = tech.id === "backstab" ? 2 : 0;
+  const d20 = Math.floor(Math.random() * 20) + 1;
+  const total = d20 + w.atkBonus + atkDelta;
+  const hit = d20 === 20 || (d20 !== 1 && total >= unitDefense(en, isRangedThrow));
+  const crit = d20 === 20;
+
+  let note = `${tech.name} missed ${en.name}`;
+  if (hit) {
+    let dmg = w.baseDmg + (crit ? 3 : 0) + venomBonus + cryBonus + envenomBonus;
+    let label = crit ? "CRIT!" : `${tech.name.toUpperCase()}!`;
+    let color = crit ? "#facc15" : "#22d3ee";
+
+    if (tech.id === "backstab") {
+      const flanked = (combat.allies || []).some((a) => a && a.hp > 0 && !a.escaped && distDet(a, en) <= 1);
+      const empowered = flanked || combat.surprise || (combat.smokeVeilRounds || 0) > 0;
+      dmg = (empowered ? Math.round(w.baseDmg * 1.5) : w.baseDmg) + (crit ? 3 : 0) + venomBonus + cryBonus + envenomBonus;
+      label = empowered ? (crit ? "CRIT AMBUSH!" : "AMBUSH!") : (crit ? "CRIT!" : "BACKSTAB!");
+      color = empowered ? "#f87171" : "#22d3ee";
+      note = empowered ? `Backstab ambushed ${en.name} (-${dmg})` : `Backstab hit ${en.name} (-${dmg})`;
+    } else if (tech.id === "throwing_knives") {
+      label = crit ? "CRIT THROW!" : "BULLSEYE!";
+      color = "#cbd5e1";
+      note = `Throwing Knives struck ${en.name} (-${dmg})`;
+    } else if (tech.id === "eviscerate") {
+      const hasDebuff = Boolean((en.poisonTurns || 0) > 0 || (en.bleedTurns || 0) > 0 || (en.rootedTurns || 0) > 0 || (en.stunned || 0) > 0 || (en.frozen || 0) > 0 || (en.feared || 0) > 0);
+      dmg = (hasDebuff ? w.baseDmg * 2 : w.baseDmg) + (crit ? 3 : 0) + venomBonus + cryBonus + envenomBonus;
+      label = hasDebuff ? (crit ? "CRIT EVIS!" : "EVISCERATE!") : (crit ? "CRIT!" : "SLASH!");
+      color = hasDebuff ? "#ef4444" : "#22d3ee";
+      note = hasDebuff ? `Eviscerate tore into ${en.name} (-${dmg})` : `Eviscerate hit ${en.name} (-${dmg})`;
+    }
+
+    if (envenomBonus > 0) {
+      en.poisonTurns = Math.max(en.poisonTurns || 0, 2);
+      en.poisonDmg = Math.max(en.poisonDmg || 0, 2);
+    }
+
+    await pushDiceFX(en.x, en.y, {
+      finalTotal: total, label, dmgText: `-${dmg}`, color, isHit: true, isCrit: crit, mode: "player",
+      fromX: viewState.player.x, fromY: viewState.player.y, tetherColor: color, fxStyle: tech.fxStyle
+    });
+    en.hp = Math.max(0, en.hp - dmg);
+    if (en.hp <= 0) _awardCombatKillXP(en);
+  } else {
+    await pushDiceFX(en.x, en.y, {
+      finalTotal: total, label: "MISS", color: "#94a3b8", isHit: false, mode: "player",
+      fromX: viewState.player.x, fromY: viewState.player.y, tetherColor: "#94a3b8", fxStyle: tech.fxStyle
+    });
+  }
+
+  if (combat.enemies.filter((e) => e.hp > 0 && !e.escaped).length === 0) {
+    finishBattle("victory", hooks);
+    return true;
+  }
+  const wasSurp = combat.surprise;
+  combat.surprise = false;
+  setTimeout(() => runNonPlayerTurns(note, wasSurp, hooks), 160);
+  return true;
+}
+// === END DAGGER & SKIRMISHER MASTERY COMBAT ENGINE ===
 

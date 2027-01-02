@@ -633,53 +633,101 @@ export function getBiomeFill(ctx, kind) {
   c.lineJoin = "round";
 
   if (k === "forest" || k === "grove") {
-    // Layered woodland canopies with soft shadows & sunlit leaf clusters
-    const trees = [[16, 20], [50, 16], [80, 28], [28, 52], [66, 56], [14, 80], [48, 82], [82, 78]];
-    for (const [tx, ty] of trees) {
-      c.fillStyle = "rgba(20, 32, 16, 0.30)";
-      c.beginPath(); c.ellipse(tx + 2, ty + 6, 9, 4.5, 0, 0, Math.PI * 2); c.fill();
-      c.strokeStyle = "#3a291a"; c.lineWidth = 2;
-      c.beginPath(); c.moveTo(tx, ty + 1); c.lineTo(tx, ty + 6); c.stroke();
-      c.fillStyle = "#37592f";
-      c.beginPath(); c.arc(tx, ty, 7.5, 0, Math.PI * 2); c.fill();
-      c.fillStyle = "#4c743f";
-      c.beginPath(); c.arc(tx - 1.5, ty - 1.5, 5.8, 0, Math.PI * 2); c.fill();
-      c.fillStyle = "#739a58";
-      c.beginPath(); c.arc(tx - 2.6, ty - 2.6, 2.8, 0, Math.PI * 2); c.fill();
+    // Organic matte scalloped woodland canopies (no glossy spheres) wrapped cleanly across tile edges
+    const drawCanopy = (tx, ty, rad, seedOff) => {
+      for (const ox of [0, -S, S]) {
+        for (const oy of [0, -S, S]) {
+          const cx = tx + ox, cy = ty + oy;
+          if (cx < -16 || cx > S + 16 || cy < -16 || cy > S + 16) continue;
+          // Soft diffuse ground shadow
+          c.fillStyle = "rgba(22, 34, 18, 0.24)";
+          c.beginPath(); c.ellipse(cx + 2.5, cy + rad * 0.72, rad * 1.15, rad * 0.52, 0, 0, Math.PI * 2); c.fill();
+          // Tiny bark trunk peek
+          c.fillStyle = "#3f2e1f";
+          c.fillRect(cx - 1.2, cy + rad * 0.15, 2.4, rad * 0.58);
+          // Irregular overlapping leafy lobes (dark base)
+          const lobes = [
+            [-0.45, 0.12, 0.68],
+            [0.44, 0.16, 0.64],
+            [-0.12, -0.34, 0.72],
+            [0.24, -0.22, 0.58],
+            [0, 0.18, 0.62],
+          ];
+          c.fillStyle = "#3a5b32";
+          for (const [lx, ly, lr] of lobes) {
+            c.beginPath();
+            c.arc(cx + lx * rad + (seedOff ? 0.4 : -0.3), cy + ly * rad, lr * rad, 0, Math.PI * 2);
+            c.fill();
+          }
+          // Midtone foliage cluster
+          c.fillStyle = "#4a6f3f";
+          for (const [lx, ly, lr] of [[-0.28, -0.04, 0.52], [0.22, -0.06, 0.48], [-0.04, -0.28, 0.50]]) {
+            c.beginPath();
+            c.arc(cx + lx * rad, cy + ly * rad, lr * rad, 0, Math.PI * 2);
+            c.fill();
+          }
+          // Gentle matte sunlit NW crown dapple (no bright specular dot)
+          c.fillStyle = "#5a814b";
+          c.beginPath();
+          c.arc(cx - rad * 0.2, cy - rad * 0.26, rad * 0.38, 0, Math.PI * 2);
+          c.fill();
+        }
+      }
+    };
+    // Subtle mossy forest floor leaf litter
+    for (let i = 0; i < 24; i++) {
+      c.fillStyle = i % 2 === 0 ? "rgba(62, 86, 44, 0.18)" : "rgba(110, 92, 54, 0.12)";
+      c.beginPath(); c.ellipse(rnd() * S, rnd() * S, 3.5, 2, rnd() * 3, 0, Math.PI * 2); c.fill();
     }
+    const trees = [
+      [14, 17, 7.2, 0], [43, 12, 6.0, 1], [73, 21, 8.0, 0],
+      [29, 44, 6.4, 1], [61, 47, 7.6, 0], [87, 52, 6.2, 1],
+      [12, 69, 7.4, 0], [41, 78, 8.2, 1], [76, 81, 6.6, 0]
+    ];
+    for (const [tx, ty, rad, sOff] of trees) drawCanopy(tx, ty, rad, sOff);
   } else if (k === "taiga") {
-    // Crisp tiered northern spruce conifers + frost flecks
-    const pines = [[16, 22], [48, 18], [78, 26], [30, 56], [66, 54], [18, 82], [52, 84], [82, 80]];
-    for (const [px, py] of pines) {
-      c.fillStyle = "rgba(14, 26, 24, 0.30)";
-      c.beginPath(); c.ellipse(px + 2, py + 7, 7, 3, 0, 0, Math.PI * 2); c.fill();
-      for (const [offY, halfW, col] of [[5, 7.5, "#213e33"], [0, 6.2, "#315848"], [-5, 4.5, "#4f7c67"]]) {
+    // Softer varied-height boreal spruce conifers (no white specular dots)
+    const pines = [
+      [15, 20, 0.92], [44, 14, 0.80], [74, 24, 1.05],
+      [27, 48, 0.86], [59, 45, 0.98], [86, 56, 0.78],
+      [16, 76, 1.0], [48, 80, 0.88], [78, 83, 0.94]
+    ];
+    for (const [px, py, sc] of pines) {
+      c.fillStyle = "rgba(14, 26, 24, 0.24)";
+      c.beginPath(); c.ellipse(px + 2, py + 7 * sc, 6.5 * sc, 2.8 * sc, 0, 0, Math.PI * 2); c.fill();
+      for (const [offY, halfW, hTri, col] of [
+        [5 * sc, 7.2 * sc, 7.5 * sc, "#254437"],
+        [0.5 * sc, 5.8 * sc, 7.5 * sc, "#335949"],
+        [-4 * sc, 4.2 * sc, 6.5 * sc, "#446e5b"]
+      ]) {
         c.fillStyle = col;
         c.beginPath();
         c.moveTo(px - halfW, py + offY);
-        c.lineTo(px, py + offY - 8);
+        c.lineTo(px, py + offY - hTri);
         c.lineTo(px + halfW, py + offY);
         c.closePath();
         c.fill();
       }
-      c.fillStyle = "rgba(226, 240, 248, 0.45)";
-      c.beginPath(); c.arc(px - 1, py - 10, 1.5, 0, Math.PI * 2); c.fill();
     }
   } else if (k === "meadow" || k === "home_base") {
-    // Sunlit rolling grass tufts + delicate wildflowers
-    c.strokeStyle = "rgba(62, 92, 34, 0.42)";
-    c.lineWidth = 1.25;
-    for (let i = 0; i < 16; i++) {
+    // Soft rolling grass washes + fine delicate grass wisps
+    for (let i = 0; i < 8; i++) {
+      c.fillStyle = i % 2 === 0 ? "rgba(176, 198, 114, 0.14)" : "rgba(110, 134, 62, 0.12)";
+      c.beginPath(); c.ellipse(rnd() * S, rnd() * S, 16, 8, rnd() * 0.4, 0, Math.PI * 2); c.fill();
+    }
+    c.strokeStyle = "rgba(62, 92, 34, 0.32)";
+    c.lineWidth = 1.1;
+    for (let i = 0; i < 14; i++) {
       const gx = 8 + rnd() * (S - 16), gy = 10 + rnd() * (S - 16);
       c.beginPath();
-      c.moveTo(gx, gy); c.lineTo(gx - 3, gy - 5);
-      c.moveTo(gx, gy); c.lineTo(gx + 0.5, gy - 6.5);
-      c.moveTo(gx, gy); c.lineTo(gx + 3.5, gy - 4.5);
+      c.moveTo(gx, gy); c.lineTo(gx - 2.5, gy - 4.5);
+      c.moveTo(gx, gy); c.lineTo(gx + 0.5, gy - 5.5);
+      c.moveTo(gx, gy); c.lineTo(gx + 3, gy - 4);
       c.stroke();
     }
-    for (let i = 0; i < 10; i++) {
-      c.fillStyle = i % 2 === 0 ? "rgba(240, 220, 122, 0.72)" : "rgba(244, 249, 220, 0.68)";
-      c.beginPath(); c.arc(rnd() * S, rnd() * S, 1.4, 0, Math.PI * 2); c.fill();
+    for (let i = 0; i < 5; i++) {
+      c.fillStyle = i % 2 === 0 ? "rgba(240, 224, 132, 0.48)" : "rgba(246, 249, 226, 0.45)";
+      c.beginPath(); c.arc(rnd() * S, rnd() * S, 1.1, 0, Math.PI * 2); c.fill();
     }
   } else if (k === "moor") {
     // Dark bog pools, moss hummocks, and marsh reed clusters
