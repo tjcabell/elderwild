@@ -969,15 +969,24 @@ export function drawDetailPoiIcon(ctx, x, y, category = "altar", poi = null) {
   ctx.restore();
 }
 
+export function isRoamingAquatic(enemy) {
+  if (!enemy) return false;
+  if (enemy.aquatic) return true;
+  const units = Array.isArray(enemy.enemies) ? enemy.enemies : [];
+  const text = [enemy.name || "", ...units.map((u) => u?.name || "")].join(" ");
+  return /\b(sea\s+serpent|kraken|leviathan|loch\s+serpent|kelpie|reef\s+viper|river\s+drake|snapper\s+eel|siren|water\s+sprite|kelp\s+lurker)\b/i.test(text);
+}
+
 export function isRoamingBeast(enemy) {
   if (!enemy) return false;
   const units = Array.isArray(enemy.enemies) ? enemy.enemies : [];
   if (units.some((u) => String(u?.role || "").toLowerCase() === "beast")) return true;
   const text = [enemy.name || "", ...units.map((u) => u?.name || "")].join(" ");
-  return /\b(wolf|wolves|warg|hound|bear|boar|spider|crawler|beast|viper|serpent|bat|rat|wyvern|drake|feral|dire)\b/i.test(text);
+  return /\b(wolf|wolves|warg|hound|bear|boar|spider|crawler|beast|viper|serpent|bat|rat|wyvern|drake|kraken|leviathan|kelpie|eel|lurker|feral|dire)\b/i.test(text);
 }
 
 export function drawRoamingEnemyIcon(ctx, x, y, aggro = false, enemy = null) {
+  const isAquatic = isRoamingAquatic(enemy);
   const isBeast = isRoamingBeast(enemy);
   const bodyFill = aggro ? "#991b1b" : "#3f1d1d";
   const inkStroke = "#160c0c";
@@ -991,7 +1000,84 @@ export function drawRoamingEnemyIcon(ctx, x, y, aggro = false, enemy = null) {
   ctx.shadowColor = "rgba(248, 240, 218, 0.88)";
   ctx.shadowBlur = 4;
 
-  if (isBeast) {
+  if (isAquatic) {
+    // --- SEA MONSTER ICON: Coiled serpent/leviathan rising from foaming waves ---
+    const scaleFill = aggro ? "#991b1b" : "#0f766e";
+    const finFill = aggro ? "#f97316" : "#2dd4bf";
+    const seaInk = "#082f49";
+
+    // Dorsal fin spines behind neck
+    ctx.fillStyle = finFill;
+    ctx.strokeStyle = seaInk;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(-2, -13);
+    ctx.lineTo(-9, -18);
+    ctx.lineTo(-6, -9);
+    ctx.lineTo(-13, -10);
+    ctx.lineTo(-8, -3);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Rear submerged coil rising above waterline
+    ctx.fillStyle = scaleFill;
+    ctx.strokeStyle = seaInk;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(-11, 8, 6.2, Math.PI * 0.9, Math.PI * 2.15);
+    ctx.lineTo(-16, 13);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // S-curved serpent neck and horned head
+    ctx.beginPath();
+    ctx.moveTo(-4, 13);
+    ctx.bezierCurveTo(-11, 2, -9, -11, 2, -13);
+    ctx.lineTo(13, -9);   // upper snout
+    ctx.lineTo(15, -4);   // fang tip
+    ctx.lineTo(7, -3);    // inner jaw
+    ctx.lineTo(12, 1);    // lower jaw
+    ctx.lineTo(3, 1);
+    ctx.bezierCurveTo(-1, 1, -1, 7, 5, 13);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Head glow & fierce eye
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = aggro ? "#fef08a" : "#67e8f9";
+    ctx.beginPath();
+    ctx.arc(6.2, -8.5, 2.0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // White fang inside open jaws
+    ctx.fillStyle = "#f8fafc";
+    ctx.beginPath();
+    ctx.moveTo(11.5, -5.2);
+    ctx.lineTo(13.2, -1.6);
+    ctx.lineTo(9.8, -4.4);
+    ctx.closePath();
+    ctx.fill();
+
+    // Foaming cyan/white wave crests across base
+    ctx.strokeStyle = "#e0f2fe";
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(-17, 13);
+    ctx.quadraticCurveTo(-12, 8.5, -6, 13);
+    ctx.quadraticCurveTo(0, 8.5, 6, 13);
+    ctx.quadraticCurveTo(12, 8.5, 17, 13);
+    ctx.stroke();
+    ctx.strokeStyle = "#38bdf8";
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(-14, 16);
+    ctx.quadraticCurveTo(-5, 12.5, 3, 16);
+    ctx.quadraticCurveTo(10, 12.5, 16, 16);
+    ctx.stroke();
+  } else if (isBeast) {
     // --- BEAST ICON: Snarling beast head with white fangs + 3 curved claws ---
     // Ears & crouched head silhouette
     ctx.fillStyle = bodyFill;
@@ -1595,9 +1681,9 @@ export function classifyCombatRole(unit) {
   const r = String(unit?.role || "").toLowerCase();
   const n = String(unit?.name || "").toLowerCase();
   const rng = Number(unit?.range) || 1;
-  if (r === "beast" || /\b(wolf|warg|hound|bear|boar|spider|bat|rat|crawler|beast|fiend|dire|serpent|wyvern)\b/.test(n)) return "beast";
+  if (r === "beast" || /\b(wolf|warg|hound|bear|boar|spider|bat|rat|crawler|beast|fiend|dire|serpent|wyvern|kraken|leviathan|kelpie|eel|lurker|drake)\b/.test(n)) return "beast";
   if (r === "healer" || /\b(healer|mender|priest|cleric|shaman|druid|acolyte|herbalist)\b/.test(n)) return "healer";
-  if (r === "caster" || /\b(cultist|mage|wizard|warlock|sorcerer|witch|shade|necromancer|acolyte)\b/.test(n)) return "caster";
+  if (r === "caster" || /\b(cultist|mage|wizard|warlock|sorcerer|witch|shade|necromancer|acolyte|siren|sprite)\b/.test(n)) return "caster";
   if (r === "archer" || r === "ranged" || rng >= 3 || /\b(archer|slinger|bow|crossbow|ranger|marksman|hunter)\b/.test(n)) return "ranged";
   if (r === "stalker" || /\b(stalker|flanker|knife|assassin|rogue|prowler|wolf|warg|hound)\b/.test(n)) return "stalker";
   if (rng === 2) return "caster";

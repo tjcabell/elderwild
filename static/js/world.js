@@ -395,6 +395,129 @@ export function revealOverworldAround(q, r, radius = 2) {
   }
 }
 
+const STARTER_VILLAGE_NAMES = [
+  "Millbrook Village",
+  "Briarstead Village",
+  "Willowford Hamlet",
+  "Thornfield Village",
+  "Ashford Hamlet",
+  "Fernhollow Village",
+  "Reedwick Hamlet",
+  "Oakmere Village"
+];
+
+export function ensureStarterVillage() {
+  if (!store.atlasState) return null;
+  if (!store.atlasState.nodes || typeof store.atlasState.nodes !== "object") {
+    store.atlasState.nodes = {};
+  }
+  if (!Array.isArray(store.atlasState.revealed)) {
+    store.atlasState.revealed = [];
+  }
+  const nodes = store.atlasState.nodes;
+  const origin = { q: 0, r: 0 };
+
+  const revealVillageAndRoad = (vNode) => {
+    revealOverworldAround(0, 0, 3);
+    revealOverworldAround(vNode.q, vNode.r, 1);
+    const roadPath = typeof _rdRouteLeg === "function" ? _rdRouteLeg(origin, vNode) : _rdHexLine(origin, vNode);
+    for (const h of roadPath) {
+      const k = `${wrapQ(h.q)},${clampR(h.r)}`;
+      if (!store.atlasState.revealed.includes(k)) {
+        store.atlasState.revealed.push(k);
+      }
+    }
+    // Ensure road cache refreshes immediately with the new village hub
+    getOverworldRoadEdges();
+  };
+
+  // Reuse any existing non-origin settlement already within 6 hexes of Aldervale
+  const existing = Object.values(nodes).find((n) => {
+    if (!n || n.id === "aldervale") return false;
+    const isOrigin = wrapQ(n.q || 0) === 0 && (n.r || 0) === 0;
+    if (isOrigin) return false;
+    const isSettlement = n.kind === "town" || /\b(village|hamlet|town)\b/i.test(`${n.kind || ""} ${n.name || ""}`);
+    if (!isSettlement) return false;
+    return axialDist(origin, n) <= 6;
+  });
+  if (existing) {
+    if (!existing.status || existing.status === "hidden") existing.status = "discovered";
+    revealVillageAndRoad(existing);
+    saveState();
+    return existing;
+  }
+
+  const seed = store.atlasState.worldSeed || 1;
+  const pickCandidate = (minD, maxD, allowCragOrMtn = false) => {
+    let best = null;
+    for (let dq = -maxD; dq <= maxD; dq++) {
+      for (let dr = -maxD; dr <= maxD; dr++) {
+        const d = axialDist(origin, { q: dq, r: dr });
+        if (d < minD || d > maxD) continue;
+        const nq = wrapQ(dq);
+        const nr = clampR(dr);
+        if (isArcticBorder(nr)) continue;
+        const occupied = Object.values(nodes).some((n) => n && wrapQ(n.q || 0) === nq && (n.r || 0) === nr);
+        if (occupied) continue;
+        const b = biomeAt(nq, nr);
+        if (b === "river" || b === "lake" || b === "sea") continue;
+        const isCrag = b === "mtn" && isImpassableCrag(nq, nr);
+        if (!allowCragOrMtn && isCrag) continue;
+
+        let score = hash2(nq, nr, seed + 313);
+        if (d === 5) score += 2;
+        else if (d === 4) score += 1.5;
+        else if (d === 6) score += 1;
+
+        if (b === "meadow" || b === "forest" || b === "moor") score += 3;
+        else if (b === "taiga" || b === "tundra" || b === "badlands" || b === "ford") score += 1;
+        else if (b === "mtn") score -= 2;
+
+        if (!best || score > best.score) {
+          best = { q: nq, r: nr, d, score };
+        }
+      }
+    }
+    return best;
+  };
+
+  const best = pickCandidate(4, 6, false) || pickCandidate(3, 6, true);
+  if (!best) return null;
+
+  const nameIdx = Math.floor(hash2(best.q, best.r, seed + 77) * STARTER_VILLAGE_NAMES.length) % STARTER_VILLAGE_NAMES.length;
+  const village = {
+    id: "starter_village",
+    name: STARTER_VILLAGE_NAMES[nameIdx],
+    kind: "town",
+    status: "discovered",
+    q: best.q,
+    r: best.r
+  };
+  nodes.starter_village = village;
+  _rdCacheSig = "";
+  revealVillageAndRoad(village);
+  saveState();
+  return village;
+}
+
+export function pickStarterOverworldHex(villageNode = null) {
+  const dirs = [[1, 0], [1, -1], [0, -1], [-1, 0], [-1, 1], [0, 1]];
+  const candidates = [];
+  for (const [dq, dr] of dirs) {
+    const nq = wrapQ(dq);
+    const nr = clampR(dr);
+    const info = getOverworldHexInfo(nq, nr);
+    if (!info.impassable && !info.isLandmark && classifyWaterKind(info) === "none") {
+      candidates.push({ q: nq, r: nr });
+    }
+  }
+  if (!candidates.length) return { q: 1, r: 0 };
+  if (villageNode && typeof villageNode.q === "number" && typeof villageNode.r === "number") {
+    candidates.sort((a, b) => axialDist(a, villageNode) - axialDist(b, villageNode));
+  }
+  return candidates[0];
+}
+
 export function triggerStepTrudge(fromHex, toHex, durMs, ringColor, flashText = "") {
   // ROAD_HORSE_SPEED: treat road hexes as mounted speed with no terrain slowdowns
   try {
@@ -1729,6 +1852,20 @@ const OVERWORLD_ROAM_POOLS = {
   ]
 };
 
+const OVERWORLD_AQUATIC_POOLS = {
+  sea: [
+    { name: "Abyssal Sea Serpent", enemies: [{ name: "Sea Serpent", hp: 13, ac: 12, atk: 3, dmg: 4, range: 1, role: "beast" }, { name: "Reef Viper", hp: 7, ac: 12, atk: 2, dmg: 2, range: 1, role: "beast" }] },
+    { name: "Kraken Spawn",        enemies: [{ name: "Kraken Spawn", hp: 14, ac: 12, atk: 3, dmg: 4, range: 2, role: "beast" }] },
+    { name: "Tide Leviathan",      enemies: [{ name: "Tide Leviathan", hp: 16, ac: 13, atk: 3, dmg: 5, range: 1, role: "beast" }] },
+    { name: "Siren Covey",         enemies: [{ name: "Tidecaller Siren", hp: 9, ac: 12, atk: 2, dmg: 3, range: 2, role: "caster" }, { name: "Kelp Lurker", hp: 8, ac: 11, atk: 2, dmg: 3, range: 1, role: "beast" }] }
+  ],
+  freshwater: [
+    { name: "Loch Serpent",        enemies: [{ name: "Loch Serpent", hp: 12, ac: 12, atk: 3, dmg: 4, range: 1, role: "beast" }] },
+    { name: "River Drake",         enemies: [{ name: "River Drake", hp: 10, ac: 12, atk: 3, dmg: 3, range: 1, role: "beast" }, { name: "Snapper Eel", hp: 6, ac: 12, atk: 2, dmg: 2, range: 1, role: "beast" }] },
+    { name: "Drowned Kelpie",      enemies: [{ name: "Lake Kelpie", hp: 10, ac: 12, atk: 3, dmg: 3, range: 1, role: "beast" }, { name: "Water Sprite", hp: 7, ac: 11, atk: 2, dmg: 2, range: 2, role: "caster" }] }
+  ]
+};
+
 
 function computeCastleLord(info, isRoyal) {
   const name = String(info?.name || "Castle");
@@ -2060,29 +2197,55 @@ export function calmOverworldChasers() {
   });
 }
 
+export function isOverworldWaterHex(q, r, info = null) {
+  const b = biomeAt(q, r);
+  if (b === "river" || b === "lake" || b === "sea" || b === "ford" || b === "water") return true;
+  const hexInfo = info || getOverworldHexInfo(q, r);
+  return classifyWaterKind(hexInfo) !== "none";
+}
+
+export function canAquaticEnemyEnterHex(q, r) {
+  if (isArcticBorder(r)) return false;
+  const wq = wrapQ(q);
+  const info = getOverworldHexInfo(wq, r);
+  if (!info || info.isLandmark) return false;
+  const b = biomeAt(wq, r);
+  return b === "sea" || b === "lake" || b === "river";
+}
+
+export function canRoamingEnemyEnterHex(q, r, aquatic = false) {
+  if (aquatic) return canAquaticEnemyEnterHex(q, r);
+  if (isArcticBorder(r)) return false;
+  const wq = wrapQ(q);
+  const info = getOverworldHexInfo(wq, r);
+  if (!info || info.isLandmark || info.impassable) return false;
+  if (isOverworldWaterHex(wq, r, info)) return false;
+  return true;
+}
+
 export function ensureOverworldRoamingEnemies() {
   if (!store.atlasState) return;
   if (!Array.isArray(store.atlasState.roamingEnemies)) store.atlasState.roamingEnemies = [];
   const pos = store.atlasState.playerPos || { q: 0, r: 0 };
 
-  // Cull enemies that drifted far away
+  // Cull enemies that drifted far away or ended up in the wrong domain (land vs water)
   store.atlasState.roamingEnemies = store.atlasState.roamingEnemies.filter(
-    (e) => e && typeof e.q === "number" && !isArcticBorder(e.r) && axialDist(pos, e) <= 18
+    (e) => e && typeof e.q === "number" && typeof e.r === "number" && axialDist(pos, e) <= 18 && canRoamingEnemyEnterHex(e.q, e.r, Boolean(e.aquatic))
   );
 
-  const targetCount = 6;
   const list = store.atlasState.roamingEnemies;
+  const targetLand = 6;
+  let landCount = list.filter((e) => !e.aquatic).length;
   let attempts = 0;
-  while (list.length < targetCount && attempts < 80) {
+  while (landCount < targetLand && attempts < 80) {
     attempts++;
     const dq = Math.floor(Math.random() * 21) - 10;
     const dr = Math.floor(Math.random() * 21) - 10;
-    const cq = pos.q + dq, cr = pos.r + dr;
-    if (isArcticBorder(cr)) continue;
-      const d = axialDist(pos, { q: cq, r: cr });
+    const cq = wrapQ(pos.q + dq), cr = pos.r + dr;
+    if (!canRoamingEnemyEnterHex(cq, cr, false)) continue;
+    const d = axialDist(pos, { q: cq, r: cr });
     if (d < 3 || d > 11) continue;
     const info = getOverworldHexInfo(cq, cr);
-    if (info.isLandmark || biomeAt(cq, cr) === "river") continue;
     if (list.some((e) => axialDist(e, { q: cq, r: cr }) < 2)) continue;
 
     const bKey = OVERWORLD_ROAM_POOLS[info.kind] ? info.kind : "default";
@@ -2093,6 +2256,7 @@ export function ensureOverworldRoamingEnemies() {
       name: tpl.name,
       q: cq,
       r: cr,
+      aquatic: false,
       aggro: false,
       chaseLeft: 0,
       maxChase: 5,
@@ -2100,6 +2264,40 @@ export function ensureOverworldRoamingEnemies() {
       cooldown: 0,
       enemies: tpl.enemies.map((e) => ({ ...e }))
     });
+    landCount++;
+  }
+
+  // Spawn sea monsters strictly inside bodies of water (sea, lake, river)
+  const targetAquatic = 4;
+  let aqCount = list.filter((e) => Boolean(e.aquatic)).length;
+  let aqAttempts = 0;
+  while (aqCount < targetAquatic && aqAttempts < 140) {
+    aqAttempts++;
+    const dq = Math.floor(Math.random() * 27) - 13;
+    const dr = Math.floor(Math.random() * 27) - 13;
+    const cq = wrapQ(pos.q + dq), cr = pos.r + dr;
+    if (!canAquaticEnemyEnterHex(cq, cr)) continue;
+    const d = axialDist(pos, { q: cq, r: cr });
+    if (d < 3 || d > 13) continue;
+    if (list.some((e) => axialDist(e, { q: cq, r: cr }) < 2)) continue;
+
+    const b = biomeAt(cq, cr);
+    const pool = OVERWORLD_AQUATIC_POOLS[b === "sea" ? "sea" : "freshwater"];
+    const tpl = pool[Math.floor(Math.random() * pool.length)];
+    list.push({
+      id: `sea_${Date.now()}_${aqAttempts}_${cq}_${cr}`,
+      name: tpl.name,
+      q: cq,
+      r: cr,
+      aquatic: true,
+      aggro: false,
+      chaseLeft: 0,
+      maxChase: 5,
+      detectRange: 1,
+      cooldown: 0,
+      enemies: tpl.enemies.map((e) => ({ ...e }))
+    });
+    aqCount++;
   }
 }
 
@@ -2109,9 +2307,11 @@ export function tickOverworldRoamingEnemies(playerPos) {
   const dirs = [[1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1], [1, -1]];
   const alerts = [];
   let caughtBy = null;
+  const playerOnWater = isOverworldWaterHex(playerPos.q, playerPos.r);
 
   for (const e of list) {
     if (!e) continue;
+    const isAq = Boolean(e.aquatic);
     if (e.cooldown > 0) e.cooldown--;
     const dNow = axialDist(e, playerPos);
     const trModeNow = store.character?.transport?.mode || "foot";
@@ -2122,22 +2322,30 @@ export function tickOverworldRoamingEnemies(playerPos) {
     }
     const horseProtected = trModeNow === "horse" && (e.adjTurns || 0) < 2;
 
-    // 1. Check detection within 1 hex only (routes stay navigable)
+    // 1. Check detection within 1 hex only (sea monsters only aggro players on water)
     e.detectRange = 1;
-    if (!e.aggro && e.cooldown === 0 && dNow <= 1) {
+    if (!e.aggro && e.cooldown === 0 && dNow <= 1 && (!isAq || playerOnWater)) {
       e.aggro = true;
       e.chaseLeft = e.maxChase || 5;
-      if (trModeNow === "horse") {
+      if (trModeNow === "horse" && !isAq) {
         e.horseHeadStart = 2;
         alerts.push(`⚠️ ${e.name} spotted you! Spur ahead — 2-move mounted head start!`);
         continue;
       }
       e.horseHeadStart = 0;
-      alerts.push(`⚠️ ${e.name} spotted you! (${fmtMiles(dNow)})`);
+      alerts.push(isAq ? `🌊 ${e.name} surfaced nearby! (${fmtMiles(dNow)})` : `⚠️ ${e.name} spotted you! (${fmtMiles(dNow)})`);
     }
 
     // 2. Chase behavior (double-turn pursuit if player is trudging in slow terrain without horse/boat)
     if (e.aggro) {
+      if (isAq && !playerOnWater) {
+        e.aggro = false;
+        e.chaseLeft = 0;
+        e.horseHeadStart = 0;
+        e.cooldown = 3;
+        alerts.push(`${e.name} slipped back beneath the waves.`);
+        continue;
+      }
       if (e.chaseLeft <= 0 || dNow > 7) {
         e.aggro = false;
         e.chaseLeft = 0;
@@ -2167,10 +2375,9 @@ export function tickOverworldRoamingEnemies(playerPos) {
         let best = null;
         let bestDist = curDist;
         for (const [dq, dr] of dirs) {
-          const nq = e.q + dq, nr = e.r + dr;
-          const nInfo = getOverworldHexInfo(nq, nr);
-          if (nInfo.isLandmark || biomeAt(nq, nr) === "river") continue;
-          if (list.some((o) => o !== e && o.q === nq && o.r === nr)) continue;
+          const nq = wrapQ(e.q + dq), nr = e.r + dr;
+          if (!canRoamingEnemyEnterHex(nq, nr, isAq)) continue;
+          if (list.some((o) => o !== e && wrapQ(o.q) === nq && o.r === nr)) continue;
           const nd = axialDist({ q: nq, r: nr }, playerPos);
           if (horseProtected && nd === 0) continue;
           if (nd < bestDist) {
@@ -2194,7 +2401,7 @@ export function tickOverworldRoamingEnemies(playerPos) {
       if (e.chaseLeft <= 0) {
         e.aggro = false;
         e.cooldown = 3;
-        alerts.push(`${e.name} stopped chasing you.`);
+        alerts.push(isAq ? `${e.name} slipped back beneath the waves.` : `${e.name} stopped chasing you.`);
       }
       continue;
     }
@@ -2203,18 +2410,17 @@ export function tickOverworldRoamingEnemies(playerPos) {
     if (Math.random() < 0.45) {
       const shuffled = [...dirs].sort(() => Math.random() - 0.5);
       for (const [dq, dr] of shuffled) {
-        const nq = e.q + dq, nr = e.r + dr;
-        if (nq === playerPos.q && nr === playerPos.r) continue;
-        const nInfo = getOverworldHexInfo(nq, nr);
-        if (nInfo.isLandmark || biomeAt(nq, nr) === "river") continue;
-        if (list.some((o) => o !== e && o.q === nq && o.r === nr)) continue;
+        const nq = wrapQ(e.q + dq), nr = e.r + dr;
+        if (nq === wrapQ(playerPos.q) && nr === playerPos.r) continue;
+        if (!canRoamingEnemyEnterHex(nq, nr, isAq)) continue;
+        if (list.some((o) => o !== e && wrapQ(o.q) === nq && o.r === nr)) continue;
         e.q = nq;
         e.r = nr;
-        // If wandering brought them within 1 hex, spot player now
-        if (e.cooldown === 0 && axialDist(e, playerPos) <= 1) {
+        // If wandering brought them within 1 hex, spot player now (sea monsters only if on water)
+        if (e.cooldown === 0 && axialDist(e, playerPos) <= 1 && (!isAq || playerOnWater)) {
           e.aggro = true;
           e.chaseLeft = e.maxChase || 5;
-          alerts.push(`⚠️ ${e.name} spotted you!`);
+          alerts.push(isAq ? `🌊 ${e.name} surfaced nearby!` : `⚠️ ${e.name} spotted you!`);
         }
         break;
       }
@@ -2227,7 +2433,7 @@ export function tickOverworldRoamingEnemies(playerPos) {
 
     const onPlayer = getRoamingEnemyAt(playerPos.q, playerPos.r);
 
-    if (onPlayer) caughtBy = onPlayer;
+    if (onPlayer && (!onPlayer.aquatic || playerOnWater)) caughtBy = onPlayer;
 
   }
 

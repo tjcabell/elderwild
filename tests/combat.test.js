@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import { store, createCharacter, wipeSave } from "../static/js/state.js";
-import { combat, weaponInfo, playerDefense } from "../static/js/combat.js";
+import { combat, weaponInfo, playerDefense, pushDiceFX, pushPopFX, handleAllyDowned, resolvePendingRevivalRoll, getDefaultPreparedSpellId, resolveDefaultSpellForEnemyClick, shouldCombatClickMoveInsteadOfCast, getAttackFxStyle } from "../static/js/combat.js";
 import {
   viewState,
   WORLD_WIDTH,
@@ -107,4 +107,178 @@ test("overworld wrapping and detail odd-r neighbor geometry are consistent", () 
       assert.equal(distDet(center, nb), 1);
     }
   }
+});
+
+test("pushDiceFX stores fxStyle and numeric fxSeed on queued FX entries", () => {
+  const before = combat.fxList.length;
+  pushDiceFX(7, 5, {
+    finalTotal: 18,
+    label: "FIRE BALL!",
+    dmgText: "-9",
+    color: "#fb923c",
+    isHit: true,
+    isCrit: false,
+    mode: "player",
+    fromX: 5,
+    fromY: 5,
+    tetherColor: "#f97316",
+    fxStyle: "fireball"
+  });
+  assert.equal(combat.fxList.length, before + 1);
+  const fx = combat.fxList[combat.fxList.length - 1];
+  assert.equal(fx.fxStyle, "fireball");
+  assert.equal(typeof fx.fxSeed, "number");
+  assert.ok(Number.isFinite(fx.fxSeed));
+  // Clean up immediately so no dangling timer alters later state
+  combat.fxList = combat.fxList.filter((item) => item !== fx);
+});
+
+test("handleAllyDowned pauses for immediate Revival Save and resolves pass, crit, and fail", async () => {
+  const makeFixture = (name = "Pip") => {
+    localStorage.clear();
+    wipeSave();
+    createCharacter("Rowan", "Human", "Vanguard", { STR: 14, DEX: 12, CON: 14, INT: 10, WIS: 10, CHA: 10 });
+    const comp = { name, role: "melee", hp: 0, maxHp: 10, atk: 2, dmg: 3, range: 1, pendingRevival: false };
+    store.character.companions = [comp];
+    const ally = { id: `al_${name}`, name, fromParty: true, role: "melee", hp: 0, maxHp: 10, x: 5, y: 6 };
+    combat.allies = [ally];
+    combat.pendingRevival = null;
+    combat.fallenLog = [];
+    combat.slowPace = false;
+    return { comp, ally };
+  };
+
+  // Pass (15 >= DC 12): stabilizes at 1 HP and keeps companion in party
+  {
+    const { comp, ally } = makeFixture("Pip");
+    const events = [];
+    const p = handleAllyDowned(ally, events, {});
+    await new Promise((r) => setTimeout(r, 480));
+    assert.ok(combat.pendingRevival);
+    assert.equal(combat.pendingRevival.name, "Pip");
+    assert.equal(comp.pendingRevival, true);
+
+    const res = await resolvePendingRevivalRoll(15);
+    const awaited = await p;
+    assert.equal(res.outcome, "saved");
+    assert.equal(awaited.outcome, "saved");
+    assert.equal(ally.hp, 1);
+    assert.equal(comp.hp, 1);
+    assert.equal(comp.pendingRevival, false);
+    assert.equal(combat.pendingRevival, null);
+    assert.equal(store.character.companions.length, 1);
+  }
+
+  // Nat 20: revives at 50% maxHp
+  {
+    const { comp, ally } = makeFixture("Tamsin");
+    const res = await handleAllyDowned(ally, [], { autoResolveRevival: 20 });
+    assert.equal(res.outcome, "crit");
+    assert.equal(ally.hp, 5);
+    assert.equal(comp.hp, 5);
+    assert.equal(comp.pendingRevival, false);
+    assert.equal(combat.pendingRevival, null);
+  }
+
+  // Fail (7 < DC 12): marks permadead, removes from party, logs in fallenLog
+  {
+    const { ally } = makeFixture("Garrick");
+    const res = await handleAllyDowned(ally, [], { autoResolveRevival: 7 });
+    assert.equal(res.outcome, "failed");
+    assert.equal(ally.permadead, true);
+    assert.equal(store.character.companions.length, 0);
+    assert.deepEqual(combat.fallenLog, ["Garrick"]);
+    assert.equal(combat.pendingRevival, null);
+  }
+});
+
+test("pushPopFX stores snowball fxStyle, timing, isHit, and numeric fxSeed", () => {
+  combat.slowPace = false;
+  const before = combat.fxList.length;
+  pushPopFX(8, 5, "❄️", "#38bdf8", "FROZEN!", {
+    fromX: 5,
+    fromY: 5,
+    tetherColor: "#38bdf8",
+    fxStyle: "snowball",
+    dur: 960,
+    flightMs: 500,
+    isHit: true
+  });
+  assert.equal(combat.fxList.length, before + 1);
+  const fx = combat.fxList[combat.fxList.length - 1];
+  assert.equal(fx.fxStyle, "snowball");
+  assert.equal(fx.dur, 960);
+  assert.equal(fx.flightMs, 500);
+  assert.equal(fx.isHit, true);
+  assert.equal(typeof fx.fxSeed, "number");
+  assert.ok(Number.isFinite(fx.fxSeed));
+  combat.fxList = combat.fxList.filter((item) => item !== fx);
+});
+
+test("default caster spell helpers select Slot 1 and prevent generic wand fallback", () => {
+  // Without a wand: returns null and no blockedReason
+  setupCombatHero({ rightHand: "Iron Shortsword" });
+  assert.equal(getDefaultPreparedSpellId(store.character), null);
+  assert.deepEqual(resolveDefaultSpellForEnemyClick(store.character), { spellId: null, blockedReason: null });
+
+  // With wand and default spellbook (fire_ball in Slot 1)
+  setupCombatHero({ rightHand: "Ash Wand" });
+  store.character.wandSkill = {
+    xp: 0,
+    learned: ["fire_ball", "snow_ball", "lava", "heal", "ward"],
+    prepared: ["fire_ball", "snow_ball", "heal", ""]
+  };
+  assert.equal(getDefaultPreparedSpellId(store.character), "fire_ball");
+  assert.equal(resolveDefaultSpellForEnemyClick(store.character).spellId, "fire_ball");
+
+  // Snow Ball in Slot 1
+  store.character.wandSkill.prepared = ["snow_ball", "fire_ball", "", ""];
+  assert.equal(getDefaultPreparedSpellId(store.character), "snow_ball");
+  assert.equal(resolveDefaultSpellForEnemyClick(store.character).spellId, "snow_ball");
+
+  // Empty Slot 1 falls back to first non-empty slot
+  store.character.wandSkill.prepared = ["", "lava", "", ""];
+  assert.equal(getDefaultPreparedSpellId(store.character), "lava");
+  assert.equal(resolveDefaultSpellForEnemyClick(store.character).spellId, "lava");
+
+  // Support spell in Slot 1 falls back to first offensive spell for enemy clicks
+  store.character.wandSkill.prepared = ["heal", "fire_ball", "", ""];
+  assert.equal(getDefaultPreparedSpellId(store.character), "heal");
+  assert.equal(resolveDefaultSpellForEnemyClick(store.character).spellId, "fire_ball");
+
+  // Support-only spellbook returns spellId: null + blockedReason
+  store.character.wandSkill.prepared = ["heal", "ward", "", ""];
+  const blocked = resolveDefaultSpellForEnemyClick(store.character);
+  assert.equal(blocked.spellId, null);
+  assert.ok(blocked.blockedReason && blocked.blockedReason.includes("Heal"));
+});
+
+test("shouldCombatClickMoveInsteadOfCast allows movement on open adjacent hexes for enemy/ally spells", () => {
+  const openAdj = { dist: 1, blocked: false, hasEnemy: false, hasAlly: false, isSelf: false };
+  assert.equal(shouldCombatClickMoveInsteadOfCast("fire_ball", openAdj), true);
+  assert.equal(shouldCombatClickMoveInsteadOfCast("snow_ball", openAdj), true);
+  assert.equal(shouldCombatClickMoveInsteadOfCast("heal", openAdj), true);
+  assert.equal(shouldCombatClickMoveInsteadOfCast("ward", openAdj), true);
+
+  // Blocked, occupied, self, or non-adjacent hexes should not convert to a move
+  assert.equal(shouldCombatClickMoveInsteadOfCast("fire_ball", { ...openAdj, hasEnemy: true }), false);
+  assert.equal(shouldCombatClickMoveInsteadOfCast("fire_ball", { ...openAdj, blocked: true }), false);
+  assert.equal(shouldCombatClickMoveInsteadOfCast("fire_ball", { ...openAdj, dist: 2 }), false);
+  assert.equal(shouldCombatClickMoveInsteadOfCast("heal", { ...openAdj, hasAlly: true }), false);
+  assert.equal(shouldCombatClickMoveInsteadOfCast("heal", { ...openAdj, isSelf: true }), false);
+
+  // Hex-target spells keep click placement semantics (movement uses Q/E/A/D/Z/C)
+  assert.equal(shouldCombatClickMoveInsteadOfCast("lava", openAdj), false);
+  assert.equal(shouldCombatClickMoveInsteadOfCast("brick_wall", openAdj), false);
+});
+
+test("getAttackFxStyle maps wand, ranged, beast, and melee attackers accurately", () => {
+  assert.equal(getAttackFxStyle({ wand: true, ranged: true }), "fireball");
+  assert.equal(getAttackFxStyle({ role: "caster", range: 2 }), "fireball");
+  assert.equal(getAttackFxStyle({ ranged: true, range: 3 }), "arrow");
+  assert.equal(getAttackFxStyle({ role: "archer", range: 3 }), "arrow");
+  assert.equal(getAttackFxStyle({ role: "beast", name: "Dire Wolf" }), "beast_claw");
+  assert.equal(getAttackFxStyle({ name: "Sea Serpent", range: 1 }), "beast_claw");
+  assert.equal(getAttackFxStyle({ name: "Iron Shortsword", range: 1 }), "melee");
+  assert.equal(getAttackFxStyle({ role: "melee", name: "Bandit" }), "melee");
 });

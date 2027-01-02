@@ -7,6 +7,7 @@ import {
   classifyLandmarkCategory,
   classifyDetailPoi,
   isBossPoi,
+  isRoamingAquatic,
   isRoamingBeast,
   classifyCombatRole,
   classifyNpcFigurine
@@ -47,4 +48,9 @@ test("isBossPoi and isRoamingBeast identify special threats", () => {
 
   assert.equal(isRoamingBeast({ name: "Timber Wolf" }), true);
   assert.equal(isRoamingBeast({ name: "Bandit Raider" }), false);
+
+  assert.equal(isRoamingAquatic({ name: "Abyssal Sea Serpent", aquatic: true }), true);
+  assert.equal(isRoamingAquatic({ name: "Kraken Spawn" }), true);
+  assert.equal(isRoamingAquatic({ name: "Highway Bandits" }), false);
+  assert.equal(isRoamingAquatic({ name: "Dire Wolves" }), false);
 });

@@ -1198,7 +1198,16 @@ export function drawOverworld(ctx, w, h, overlays = {}) {
     const __rp25 = owCurvePt(w / 2 + (rp.x - camX), h / 2 + (rp.y - camY) - __rElev, w, h);
     const rsx = __rp25.x, rsy = __rp25.y;
     if (rsx < -60 || rsx > w + 60 || rsy < -60 || rsy > h + 60) continue;
-    drawOwGroundShadow(ctx, rsx, rsy + 17, 14, 5, 0.38);
+    if (re.aquatic) {
+      ctx.save();
+      ctx.fillStyle = "rgba(8, 47, 73, 0.42)";
+      ctx.beginPath();
+      ctx.ellipse(rsx, rsy + 14, 17, 6, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    } else {
+      drawOwGroundShadow(ctx, rsx, rsy + 17, 14, 5, 0.38);
+    }
     drawRoamingEnemyIcon(ctx, rsx, rsy, Boolean(re.aggro), re);
   }
 

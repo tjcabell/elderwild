@@ -1,11 +1,32 @@
 
 let _ttsAudioEl = null;
 let _ttsAbort = null;
+let _ttsPlaySeq = 0;
 let _lastDMText = "";
-let _lastTtsText = "";
-let _lastTtsBlob = null;
+const _TTS_CACHE_MAX = 40;
+const _ttsCache = new Map();
+const _ttsInFlight = new Map();
+
+function cleanVoiceText(text) {
+  return String(text || "")
+    .replace(/\[[^\]]+\]/g, "")
+    .replace(/^DM:\s*/i, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function _rememberTtsBlob(clean, blob) {
+  if (!clean || !blob) return;
+  if (_ttsCache.has(clean)) _ttsCache.delete(clean);
+  _ttsCache.set(clean, blob);
+  while (_ttsCache.size > _TTS_CACHE_MAX) {
+    const oldestKey = _ttsCache.keys().next().value;
+    _ttsCache.delete(oldestKey);
+  }
+}
 
 export function stopDMVoice() {
+  _ttsPlaySeq += 1;
   setMusicDucked(false);
   if (_ttsAbort) { _ttsAbort.abort(); _ttsAbort = null; }
   if (_ttsAudioEl) {
@@ -29,9 +50,65 @@ function ctx() {
   return audioCtx;
 }
 
+const SFX_VOL_KEY = "elderwild_sfx_vol_v1";
+const SFX_MUTE_KEY = "elderwild_sfx_mute_v1";
+let _sfxVol = (() => {
+  try {
+    const raw = parseFloat(localStorage.getItem(SFX_VOL_KEY));
+    if (Number.isFinite(raw)) return Math.max(0, Math.min(1, raw));
+  } catch (_) {}
+  return 0.85;
+})();
+let _sfxMuted = (() => {
+  try { return localStorage.getItem(SFX_MUTE_KEY) === "1"; } catch (_) { return false; }
+})();
+let sfxMasterGain = null;
+
+function _effectiveSfxVol() {
+  return _sfxMuted ? 0 : _sfxVol;
+}
+
+function sfxOut(ac) {
+  if (!sfxMasterGain || sfxMasterGain.context !== ac) {
+    sfxMasterGain = ac.createGain();
+    sfxMasterGain.connect(ac.destination);
+  }
+  sfxMasterGain.gain.setValueAtTime(_effectiveSfxVol(), ac.currentTime);
+  return sfxMasterGain;
+}
+
+export function getSfxVolume() {
+  return _sfxVol;
+}
+
+export function setSfxVolume(v) {
+  const num = Number(v);
+  _sfxVol = Math.max(0, Math.min(1, Number.isFinite(num) ? num : 0.85));
+  try { localStorage.setItem(SFX_VOL_KEY, String(_sfxVol)); } catch (_) {}
+  if (sfxMasterGain && audioCtx) {
+    sfxMasterGain.gain.setValueAtTime(_effectiveSfxVol(), audioCtx.currentTime);
+  }
+  return _sfxVol;
+}
+
+export function isSfxMuted() {
+  return _sfxMuted;
+}
+
+export function toggleSfx() {
+  _sfxMuted = !_sfxMuted;
+  try { localStorage.setItem(SFX_MUTE_KEY, _sfxMuted ? "1" : "0"); } catch (_) {}
+  if (sfxMasterGain && audioCtx) {
+    sfxMasterGain.gain.setValueAtTime(_effectiveSfxVol(), audioCtx.currentTime);
+  }
+  return !_sfxMuted;
+}
+
 export function playCoinClink() {
+  if (_effectiveSfxVol() <= 0.001) return;
   const ac = ctx();
   if (!ac) return;
+  const out = sfxOut(ac);
   const now = ac.currentTime;
   [1680, 2240].forEach((freq, i) => {
     const osc = ac.createOscillator();
@@ -40,14 +117,16 @@ export function playCoinClink() {
     osc.frequency.setValueAtTime(freq, now + i * 0.05);
     g.gain.setValueAtTime(0.09, now + i * 0.05);
     g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.05 + 0.2);
-    osc.connect(g); g.connect(ac.destination);
+    osc.connect(g); g.connect(out);
     osc.start(now + i * 0.05); osc.stop(now + i * 0.05 + 0.22);
   });
 }
 
 export function playHealChime() {
+  if (_effectiveSfxVol() <= 0.001) return;
   const ac = ctx();
   if (!ac) return;
+  const out = sfxOut(ac);
   const now = ac.currentTime;
   [523.25, 659.25, 783.99].forEach((freq, i) => {
     const osc = ac.createOscillator();
@@ -56,14 +135,16 @@ export function playHealChime() {
     osc.frequency.setValueAtTime(freq, now + i * 0.06);
     g.gain.setValueAtTime(0.07, now + i * 0.06);
     g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.06 + 0.24);
-    osc.connect(g); g.connect(ac.destination);
+    osc.connect(g); g.connect(out);
     osc.start(now + i * 0.06); osc.stop(now + i * 0.06 + 0.25);
   });
 }
 
 export function playDiceSfx(kind = "tick") {
+  if (_effectiveSfxVol() <= 0.001) return;
   const ac = ctx();
   if (!ac) return;
+  const out = sfxOut(ac);
   const now = ac.currentTime;
   const osc = ac.createOscillator();
   const g = ac.createGain();
@@ -72,7 +153,7 @@ export function playDiceSfx(kind = "tick") {
     osc.frequency.setValueAtTime(420 + Math.random() * 240, now);
     g.gain.setValueAtTime(0.04, now);
     g.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
-    osc.connect(g); g.connect(ac.destination);
+    osc.connect(g); g.connect(out);
     osc.start(now); osc.stop(now + 0.045);
   } else if (kind === "crit") {
     osc.type = "sine";
@@ -80,7 +161,7 @@ export function playDiceSfx(kind = "tick") {
     osc.frequency.exponentialRampToValueAtTime(1100, now + 0.2);
     g.gain.setValueAtTime(0.1, now);
     g.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
-    osc.connect(g); g.connect(ac.destination);
+    osc.connect(g); g.connect(out);
     osc.start(now); osc.stop(now + 0.26);
   } else {
     osc.type = kind === "hit" ? "triangle" : "sawtooth";
@@ -88,7 +169,7 @@ export function playDiceSfx(kind = "tick") {
     osc.frequency.exponentialRampToValueAtTime(75, now + 0.16);
     g.gain.setValueAtTime(0.09, now);
     g.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
-    osc.connect(g); g.connect(ac.destination);
+    osc.connect(g); g.connect(out);
     osc.start(now); osc.stop(now + 0.19);
   }
 }
@@ -106,15 +187,53 @@ export async function repeatDMVoice(overrideText = "") {
   return true;
 }
 
+export async function preloadDMVoice(text, { force = false, timeoutMs = 0 } = {}) {
+  const clean = cleanVoiceText(text);
+  if (!clean) return null;
+  if (!force && isVoiceMuted()) return null;
+  if (_ttsCache.has(clean)) {
+    const cached = _ttsCache.get(clean);
+    _rememberTtsBlob(clean, cached);
+    return cached;
+  }
+  let p = _ttsInFlight.get(clean);
+  if (!p) {
+    p = (async () => {
+      try {
+        const res = await fetch("/api/tts", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text: clean })
+        });
+        if (!res.ok) return null;
+        const blob = await res.blob();
+        if (blob && blob.size > 0) {
+          _rememberTtsBlob(clean, blob);
+          return blob;
+        }
+        return null;
+      } catch (_) {
+        return null;
+      } finally {
+        _ttsInFlight.delete(clean);
+      }
+    })();
+    _ttsInFlight.set(clean, p);
+  }
+  if (timeoutMs > 0) {
+    return await new Promise((resolve) => {
+      const t = setTimeout(() => resolve(null), timeoutMs);
+      p.then((b) => { clearTimeout(t); resolve(b); }, () => { clearTimeout(t); resolve(null); });
+    });
+  }
+  return await p;
+}
+
 export async function speakDM(text, opts = {}) {
   stopDMVoice();
   if (!text) return;
 
-  const clean = String(text)
-    .replace(/\[[^\]]+\]/g, "")
-    .replace(/^DM:\s*/i, "")
-    .replace(/\s+/g, " ")
-    .trim();
+  const clean = cleanVoiceText(text);
   if (!clean) return;
 
   // Always remember the latest DM line, even if currently muted
@@ -124,25 +243,30 @@ export async function speakDM(text, opts = {}) {
   const force = opts === true || Boolean(opts && opts.force);
   if (!force && isVoiceMuted()) return;
 
+  const mySeq = _ttsPlaySeq;
   try {
-    let blob = null;
-    if (_lastTtsBlob && _lastTtsText === clean) {
-      blob = _lastTtsBlob;
+    let blob = _ttsCache.has(clean) ? _ttsCache.get(clean) : null;
+    if (blob) {
+      _rememberTtsBlob(clean, blob);
+    } else if (_ttsInFlight.has(clean)) {
+      blob = await _ttsInFlight.get(clean);
+      if (mySeq !== _ttsPlaySeq) return;
+      if (!blob) throw new Error("TTS preload returned empty");
     } else {
       _ttsAbort = new AbortController();
+      const mySignal = _ttsAbort.signal;
       const res = await fetch("/api/tts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text: clean }),
-        signal: _ttsAbort.signal
+        signal: mySignal
       });
       if (!res.ok) throw new Error(`TTS HTTP ${res.status}`);
-      const mySignal = _ttsAbort.signal;
       blob = await res.blob();
-      if (mySignal.aborted) return;
-      _lastTtsText = clean;
-      _lastTtsBlob = blob;
+      if (mySignal.aborted || mySeq !== _ttsPlaySeq) return;
+      _rememberTtsBlob(clean, blob);
     }
+    if (mySeq !== _ttsPlaySeq) return;
 
     const url = URL.createObjectURL(blob);
     const audio = new Audio(url);
@@ -158,7 +282,7 @@ export async function speakDM(text, opts = {}) {
     };
     await audio.play();
   } catch (err) {
-    if (err && err.name === "AbortError") return;
+    if ((err && err.name === "AbortError") || mySeq !== _ttsPlaySeq) return;
     console.warn("Kokoro TTS failed, falling back to browser speech:", err);
     if (typeof window !== "undefined" && window.speechSynthesis) {
       const u = new SpeechSynthesisUtterance(clean);
@@ -182,6 +306,7 @@ export function toggleVoice() {
 
 export function animateOverlayD20(d20, label, mod, total, dc = null) {
   return new Promise((resolve) => {
+    if (typeof document === "undefined") { resolve(); return; }
     const overlay = document.getElementById("dice-overlay");
     const svg = document.getElementById("d20-svg");
     const numEl = document.getElementById("d20-num");
@@ -365,8 +490,10 @@ export function syncLocationMusic(zone) {
 }
 
 export function playStepSfx(mode = "foot") {
+  if (_effectiveSfxVol() <= 0.001) return;
   const ac = ctx();
   if (!ac) return;
+  const out = sfxOut(ac);
   const now = ac.currentTime;
 
   if (mode === "horse") {
@@ -383,7 +510,7 @@ export function playStepSfx(mode = "foot") {
       osc.frequency.exponentialRampToValueAtTime(110, now + t + 0.055);
       gain.gain.setValueAtTime(g, now + t);
       gain.gain.exponentialRampToValueAtTime(0.001, now + t + 0.065);
-      osc.connect(gain); gain.connect(ac.destination);
+      osc.connect(gain); gain.connect(out);
       osc.start(now + t); osc.stop(now + t + 0.07);
     });
     return;
@@ -403,7 +530,7 @@ export function playStepSfx(mode = "foot") {
     const gain = ac.createGain();
     gain.gain.setValueAtTime(0.055, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
-    src.connect(filt); filt.connect(gain); gain.connect(ac.destination);
+    src.connect(filt); filt.connect(gain); gain.connect(out);
     src.start(now);
     return;
   }
@@ -416,6 +543,6 @@ export function playStepSfx(mode = "foot") {
   osc.frequency.exponentialRampToValueAtTime(52, now + 0.06);
   gain.gain.setValueAtTime(0.065, now);
   gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
-  osc.connect(gain); gain.connect(ac.destination);
+  osc.connect(gain); gain.connect(out);
   osc.start(now); osc.stop(now + 0.075);
 }

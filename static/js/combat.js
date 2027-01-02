@@ -1,10 +1,10 @@
-import { store, getEffectiveStat, getMod, getDefenseBreakdown, parseItemBonus, saveState, awardXP, hasPerk, applyPlayerDamageWithSoak, addItemToBackpack, recordChapterChecklistProgress, SPELL_BY_ID, hasWandEquipped, ensureSpellbook, restorePlayerSoak } from "./state.js";
+import { store, getEffectiveStat, getMod, getDefenseBreakdown, parseItemBonus, saveState, awardXP, hasPerk, applyPlayerDamageWithSoak, addItemToBackpack, recordChapterChecklistProgress, resetChapterStall, SPELL_BY_ID, hasWandEquipped, ensureSpellbook, restorePlayerSoak } from "./state.js";
 import {
   viewState, distDet, getDetNeighbors, tKey, getTerrain, isBlocked, isEdgeDet,
-  buildSubmap, getOverworldHexInfo, persistSubmap, updateCameraTarget, axialDist, exitToOverworld, hasLineOfSight, revealDetailAroundPlayer
+  buildSubmap, getOverworldHexInfo, persistSubmap, updateCameraTarget, axialDist, exitToOverworld, hasLineOfSight, revealDetailAroundPlayer, flashNotice
 } from "./world.js";
 import { getHealAmount, rollVictoryLoot } from "./economy.js";
-import { playDiceSfx, playHealChime } from "./audio.js";
+import { playDiceSfx, playHealChime, animateOverlayD20 } from "./audio.js";
 
 export const combat = {
   active: false,
@@ -25,7 +25,9 @@ export const combat = {
   concentration: null,
   hexEffects: [],
   lastControlCast: { spellId: null, targetId: null },
-  playerStatus: { frozen: 0, feared: 0, poisonTurns: 0, poisonDmg: 0 }
+  playerStatus: { frozen: 0, feared: 0, poisonTurns: 0, poisonDmg: 0 },
+  pendingRevival: null,
+  fallenLog: []
 };
 
 export function toggleCombatPace() {
@@ -108,12 +110,27 @@ export function findHealItem() {
 
 function inferRole(name, range, role) {
   const s = String(name || "").toLowerCase();
-  if (/\b(wolf|warg|hound|bear|boar|spider|bat|rat|crawler|beast|fiend|ghoul-hound|dire|stag|serpent|wyvern)\b/.test(s)) return "beast";
+  if (/\b(wolf|warg|hound|bear|boar|spider|bat|rat|crawler|beast|fiend|ghoul-hound|dire|stag|serpent|wyvern|kraken|leviathan|kelpie|eel|lurker|drake)\b/.test(s)) return "beast";
   if (["melee", "archer", "stalker", "healer", "caster", "beast"].includes(role)) return role;
   if (/\b(shaman|healer|priest|druid|cleric|mender)\b/.test(s)) return "healer";
-  if (/\b(cultist|mage|wizard|warlock|sorcerer|witch|necromancer|acolyte|shade)\b/.test(s)) return "caster";
+  if (/\b(cultist|mage|wizard|warlock|sorcerer|witch|necromancer|acolyte|shade|siren|sprite)\b/.test(s)) return "caster";
   if (/\b(archer|bow|crossbow|slinger|hunter|ranger|marksman|scout)\b/.test(s) || range >= 3) return "archer";
   if (/\b(stalker|assassin|knife|rogue|skulker|flanker|prowler)\b/.test(s)) return "stalker";
+  return "melee";
+}
+
+export function getAttackFxStyle(unitOrWeapon, isRanged = false) {
+  if (!unitOrWeapon) return isRanged ? "arrow" : "melee";
+  if (unitOrWeapon.wand) return "fireball";
+  const role = String(unitOrWeapon.role || "").toLowerCase();
+  const name = String(unitOrWeapon.name || "").toLowerCase();
+  if (role === "caster") return "fireball";
+  if (role === "beast" || /\b(wolf|warg|hound|bear|boar|spider|bat|rat|crawler|beast|fiend|dire|serpent|wyvern|kraken|leviathan|kelpie|eel|lurker|drake)\b/.test(name)) {
+    return "beast_claw";
+  }
+  if (role === "archer" || role === "ranged" || unitOrWeapon.ranged || isRanged || Number(unitOrWeapon.range) >= 3) {
+    return "arrow";
+  }
   return "melee";
 }
 
@@ -160,10 +177,13 @@ function stepAway(from, threat, ignoreId) {
 export function pushPopFX(x, y, text, color, subText = "", opts = {}) {
   return new Promise((resolve) => {
     const pace = combat.slowPace ? 2 : 1;
-    const dur = 450 * pace;
+    const dur = (Number(opts.dur) || 450) * pace;
+    const flightMs = opts.flightMs ? Number(opts.flightMs) * pace : undefined;
     const fx = {
       kind: "pop", x, y, text, color, subText,
       fromX: opts.fromX, fromY: opts.fromY, tetherColor: opts.tetherColor || null,
+      fxStyle: opts.fxStyle || null, fxSeed: Math.floor(Math.random() * 1e9),
+      flightMs, isHit: opts.isHit !== false,
       start: performance.now(), dur
     };
     combat.fxList.push(fx);
@@ -174,7 +194,7 @@ export function pushPopFX(x, y, text, color, subText = "", opts = {}) {
   });
 }
 
-export function pushDiceFX(x, y, { finalTotal, label, color, dmgText = "", isHit = false, isCrit = false, mode = "player", fromX = null, fromY = null, tetherColor = null }) {
+export function pushDiceFX(x, y, { finalTotal, label, color, dmgText = "", isHit = false, isCrit = false, mode = "player", fromX = null, fromY = null, tetherColor = null, fxStyle = null }) {
   return new Promise((resolve) => {
     const pace = combat.slowPace ? 2 : 1;
     const spinMs = (mode === "player" ? 700 : 480) * pace;
@@ -182,7 +202,7 @@ export function pushDiceFX(x, y, { finalTotal, label, color, dmgText = "", isHit
     const tCol = tetherColor || (mode === "enemy" ? "#ef4444" : "#f59e0b");
     const fx = {
       kind: "dice", x, y, finalTotal, label, color, dmgText, isHit, isCrit, mode,
-      fromX, fromY, tetherColor: tCol,
+      fromX, fromY, tetherColor: tCol, fxStyle, fxSeed: Math.floor(Math.random() * 1e9),
       start: performance.now(), spinMs, holdMs,
       displayNum: Math.floor(Math.random() * 20) + 1, nextTick: performance.now() + 55, sounded: false
     };
@@ -195,6 +215,13 @@ export function pushDiceFX(x, y, { finalTotal, label, color, dmgText = "", isHit
 }
 
 export function startBattle(parsedEnemies, parsedAllies = [], { surprise = false, ambushed = false } = {}, hooks = {}) {
+  if (combat.pendingRevival?.resolve) {
+    const staleResolve = combat.pendingRevival.resolve;
+    combat.pendingRevival = null;
+    staleResolve(null);
+  }
+  combat.pendingRevival = null;
+  combat.fallenLog = [];
   combat.armedSpell = null;
   combat.allyOrder = null;
   combat.concentration = null;
@@ -440,12 +467,12 @@ export async function attackEnemyAt(en, hooks) {
   if (hit) {
     const _venomBonus = (store.character?.venomCoating > 0) ? 2 : 0;
     const dmg = (crit ? w.baseDmg + 3 : w.baseDmg) + _venomBonus;
-    await pushDiceFX(en.x, en.y, { finalTotal: total, label: crit ? "CRIT!" : "HIT!", dmgText: `-${dmg}`, color: crit ? "#facc15" : "#4ade80", isHit: true, isCrit: crit, mode: "player", fromX: viewState.player.x, fromY: viewState.player.y, tetherColor: "#f59e0b" });
+    await pushDiceFX(en.x, en.y, { finalTotal: total, label: crit ? "CRIT!" : "HIT!", dmgText: `-${dmg}`, color: crit ? "#facc15" : "#4ade80", isHit: true, isCrit: crit, mode: "player", fromX: viewState.player.x, fromY: viewState.player.y, tetherColor: "#f59e0b", fxStyle: getAttackFxStyle(w, w.ranged) });
     en.hp = Math.max(0, en.hp - dmg);
     if (en && en.hp <= 0) _awardCombatKillXP(en);
     note = `Hit ${en.name} (-${dmg})`;
   } else {
-    await pushDiceFX(en.x, en.y, { finalTotal: total, label: "MISS", color: "#94a3b8", isHit: false, mode: "player", fromX: viewState.player.x, fromY: viewState.player.y, tetherColor: "#f59e0b" });
+    await pushDiceFX(en.x, en.y, { finalTotal: total, label: "MISS", color: "#94a3b8", isHit: false, mode: "player", fromX: viewState.player.x, fromY: viewState.player.y, tetherColor: "#f59e0b", fxStyle: getAttackFxStyle(w, w.ranged) });
   }
 
   if (combat.enemies.filter((e) => e.hp > 0 && !e.escaped).length === 0) {
@@ -455,6 +482,111 @@ export async function attackEnemyAt(en, hooks) {
   const wasSurp = combat.surprise;
   combat.surprise = false;
   setTimeout(() => runNonPlayerTurns(note, wasSurp, hooks), 160);
+}
+
+export async function handleAllyDowned(ally, events = [], hooks = {}) {
+  if (!ally || !ally.fromParty || ally.hp > 0 || ally.permadead || ally.pendingRevival) {
+    return null;
+  }
+  ally.hp = 0;
+  ally.pendingRevival = true;
+  const comp = (store.character?.companions || []).find(
+    (c) => c && String(c.name || "").toLowerCase() === String(ally.name || "").toLowerCase()
+  );
+  if (comp) {
+    comp.hp = 0;
+    comp.pendingRevival = true;
+  }
+  await pushPopFX(ally.x, ally.y, "💀 DOWN!", "#f87171", "REVIVAL SAVE");
+
+  return new Promise((resolve) => {
+    combat.pendingRevival = {
+      allyId: ally.id,
+      name: ally.name,
+      x: ally.x,
+      y: ally.y,
+      rolling: false,
+      ally,
+      events,
+      hooks,
+      resolve
+    };
+    saveState();
+    hooks?.setTicker?.(`💀 ${ally.name} went down! Roll Revival Save (DC 12)!`);
+    hooks?.syncUI?.();
+    if (typeof hooks?.autoResolveRevival === "number") {
+      void resolvePendingRevivalRoll(hooks.autoResolveRevival);
+    }
+  });
+}
+
+export async function resolvePendingRevivalRoll(forcedD20 = null) {
+  const pr = combat.pendingRevival;
+  if (!pr || pr.rolling) return null;
+  pr.rolling = true;
+  pr.hooks?.syncUI?.();
+
+  const d20 = (typeof forcedD20 === "number") ? forcedD20 : (Math.floor(Math.random() * 20) + 1);
+  await animateOverlayD20(d20, "REVIVAL", 0, d20, 12);
+
+  const companions = store.character?.companions || [];
+  const compIdx = companions.findIndex(
+    (c) => c && String(c.name || "").toLowerCase() === String(pr.ally?.name || "").toLowerCase()
+  );
+  const comp = compIdx >= 0 ? companions[compIdx] : null;
+
+  let result;
+  let noticeMsg = "";
+  let noticeKind = "info";
+  if (d20 === 20) {
+    const revivedHp = Math.max(1, Math.round((comp?.maxHp || pr.ally.maxHp || 10) * 0.5));
+    pr.ally.hp = revivedHp;
+    pr.ally.pendingRevival = false;
+    if (comp) {
+      comp.hp = revivedHp;
+      comp.pendingRevival = false;
+    }
+    playHealChime();
+    await pushPopFX(pr.ally.x, pr.ally.y, "NAT 20!", "#facc15", `+${revivedHp} HP`);
+    noticeMsg = `🎲 ${pr.ally.name} rolled a Nat 20! Revived at ${revivedHp} HP!`;
+    noticeKind = "heal";
+    pr.events?.push(`${pr.ally.name} revived on Nat 20 (${revivedHp} HP)`);
+    result = { outcome: "crit", d20, hp: revivedHp, name: pr.ally.name };
+  } else if (d20 >= 12) {
+    pr.ally.hp = 1;
+    pr.ally.pendingRevival = false;
+    if (comp) {
+      comp.hp = 1;
+      comp.pendingRevival = false;
+    }
+    playHealChime();
+    await pushPopFX(pr.ally.x, pr.ally.y, String(d20), "#4ade80", "SAVED! (1 HP)");
+    noticeMsg = `🎲 ${pr.ally.name} rolled ${d20} vs DC 12 — stabilized at 1 HP!`;
+    noticeKind = "heal";
+    pr.events?.push(`${pr.ally.name} saved (${d20} vs DC 12, 1 HP)`);
+    result = { outcome: "saved", d20, hp: 1, name: pr.ally.name };
+  } else {
+    pr.ally.hp = 0;
+    pr.ally.pendingRevival = false;
+    pr.ally.permadead = true;
+    if (compIdx >= 0) companions.splice(compIdx, 1);
+    if (!Array.isArray(combat.fallenLog)) combat.fallenLog = [];
+    combat.fallenLog.push(pr.ally.name);
+    await pushPopFX(pr.ally.x, pr.ally.y, String(d20), "#f87171", "FALLEN");
+    noticeMsg = `💀 ${pr.ally.name} rolled ${d20} vs DC 12 and fell in battle.`;
+    noticeKind = "dmg";
+    pr.events?.push(`${pr.ally.name} fell (${d20} vs DC 12)`);
+    result = { outcome: "failed", d20, hp: 0, name: pr.ally.name };
+  }
+
+  combat.pendingRevival = null;
+  saveState();
+  if (pr.hooks?.showNotice) pr.hooks.showNotice(noticeMsg, noticeKind);
+  else flashNotice(noticeMsg, 3600);
+  pr.hooks?.setTicker?.(noticeMsg);
+  pr.hooks?.syncUI?.();
+  pr.resolve(result);
+  return result;
 }
 
 async function runFaction(units, isAlly, events, hooks) {
@@ -468,7 +600,11 @@ async function runFaction(units, isAlly, events, hooks) {
       events.push(`${u.name} takes -${pd} poison`);
       await pushPopFX(u.x, u.y, `-${pd}`, "#a3e635", "POISON");
       if (u.hp <= 0) {
-        if (!isAlly) _awardCombatKillXP(u);
+        if (isAlly) {
+          await handleAllyDowned(u, events, hooks);
+          continue;
+        }
+        _awardCombatKillXP(u);
         if (combat.enemies.filter((e) => e.hp > 0 && !e.escaped).length === 0) { finishBattle("victory", hooks); return "stop"; }
         continue;
       }
@@ -511,7 +647,10 @@ async function runFaction(units, isAlly, events, hooks) {
         if (step.x !== u.x || step.y !== u.y) {
           u.x = step.x; u.y = step.y;
           const _hzDead = await applyHexHazardOnEnter(u, u.x, u.y, false, events, hooks);
-          if (_hzDead) continue;
+          if (_hzDead) {
+            await handleAllyDowned(u, events, hooks);
+            continue;
+          }
           events.push(`${u.name} moves into formation`);
           if (u.x === dest.x && u.y === dest.y) {
             u.order = u.order.holdOnArrival ? { type: "hold", x: u.x, y: u.y } : null;
@@ -538,7 +677,7 @@ async function runFaction(units, isAlly, events, hooks) {
         else wounded.hp += amt;
         playHealChime();
         events.push(`${u.name} heals ${wounded.name} (+${amt})`);
-        await pushPopFX(wounded.x, wounded.y, `+${amt}`, "#2dd4bf", "HEALED", { fromX: u.x, fromY: u.y, tetherColor: "#2dd4bf" });
+        await pushPopFX(wounded.x, wounded.y, `+${amt}`, "#2dd4bf", "HEALED", { fromX: u.x, fromY: u.y, tetherColor: "#2dd4bf", fxStyle: "heal", dur: 760, flightMs: 360 });
         hooks.syncUI?.();
         continue;
       }
@@ -556,7 +695,7 @@ async function runFaction(units, isAlly, events, hooks) {
         hurt.hp += amt;
         playHealChime();
         events.push(`${u.name} casts Heal on ${hurt.name} (+${amt})`);
-        await pushPopFX(hurt.x, hurt.y, `+${amt}`, "#4ade80", "HEAL", { fromX: u.x, fromY: u.y, tetherColor: "#4ade80" });
+        await pushPopFX(hurt.x, hurt.y, `+${amt}`, "#4ade80", "HEAL", { fromX: u.x, fromY: u.y, tetherColor: "#4ade80", fxStyle: "heal", dur: 760, flightMs: 360 });
         hooks.syncUI?.();
         continue;
       }
@@ -577,13 +716,14 @@ async function runFaction(units, isAlly, events, hooks) {
             }
             combat.playerStatus.feared = Math.max(1, combat.playerStatus.feared || 0);
             events.push(`${u.name} casts Fear on You!`);
-            await pushPopFX(viewState.player.x, viewState.player.y, "😱", "#c084fc", "FEARED!", { fromX: u.x, fromY: u.y, tetherColor: "#c084fc" });
+            await pushPopFX(viewState.player.x, viewState.player.y, "😱", "#c084fc", "FEARED!", { fromX: u.x, fromY: u.y, tetherColor: "#c084fc", fxStyle: "fear", dur: 840, flightMs: 400, isHit: true });
           } else {
             tgt.x = away.x; tgt.y = away.y;
             tgt.feared = Math.max(1, tgt.feared || 0);
-            await applyHexHazardOnEnter(tgt, away.x, away.y, false, events, hooks);
+            const _fearDead = await applyHexHazardOnEnter(tgt, away.x, away.y, false, events, hooks);
             events.push(`${u.name} casts Fear on ${tgt.name}!`);
-            await pushPopFX(tgt.x, tgt.y, "😱", "#c084fc", "FEARED!", { fromX: u.x, fromY: u.y, tetherColor: "#c084fc" });
+            await pushPopFX(tgt.x, tgt.y, "😱", "#c084fc", "FEARED!", { fromX: u.x, fromY: u.y, tetherColor: "#c084fc", fxStyle: "fear", dur: 840, flightMs: 400, isHit: true });
+            if (_fearDead) await handleAllyDowned(tgt, events, hooks);
           }
           hooks.syncUI?.();
           continue;
@@ -596,12 +736,12 @@ async function runFaction(units, isAlly, events, hooks) {
             combat.playerStatus.poisonDmg = pDmg;
             store.character.poisoned = true;
             events.push(`${u.name} casts Poison Gas on You (${pDmg}/rd, 2r)`);
-            await pushPopFX(viewState.player.x, viewState.player.y, "☠️", "#a3e635", "POISON GAS", { fromX: u.x, fromY: u.y, tetherColor: "#a3e635" });
+            await pushPopFX(viewState.player.x, viewState.player.y, "☠️", "#a3e635", "POISON GAS", { fromX: u.x, fromY: u.y, tetherColor: "#a3e635", fxStyle: "poison", dur: 840, flightMs: 400, isHit: true });
           } else {
             tgt.poisonTurns = 2;
             tgt.poisonDmg = pDmg;
             events.push(`${u.name} casts Poison Gas on ${tgt.name}`);
-            await pushPopFX(tgt.x, tgt.y, "☠️", "#a3e635", "POISON GAS", { fromX: u.x, fromY: u.y, tetherColor: "#a3e635" });
+            await pushPopFX(tgt.x, tgt.y, "☠️", "#a3e635", "POISON GAS", { fromX: u.x, fromY: u.y, tetherColor: "#a3e635", fxStyle: "poison", dur: 840, flightMs: 400, isHit: true });
           }
           hooks.syncUI?.();
           continue;
@@ -618,7 +758,7 @@ async function runFaction(units, isAlly, events, hooks) {
             await pushDiceFX(tgt.x, tgt.y, {
               finalTotal: total, label: crit ? "CRIT!" : "FIRE BALL!", dmgText: `-${dmg}`,
               color: "#fb923c", isHit: true, isCrit: crit, mode: "enemy",
-              fromX: u.x, fromY: u.y, tetherColor: "#f97316"
+              fromX: u.x, fromY: u.y, tetherColor: "#f97316", fxStyle: "fireball"
             });
             if (tgt.isPlayer) {
               const res = applyPlayerDamageWithSoak(dmg);
@@ -629,11 +769,12 @@ async function runFaction(units, isAlly, events, hooks) {
             } else {
               tgt.hp = Math.max(0, tgt.hp - dmg);
               events.push(`${u.name} Fire Balls ${tgt.name} (-${dmg})`);
+              if (tgt.hp <= 0) await handleAllyDowned(tgt, events, hooks);
             }
           } else {
             await pushDiceFX(tgt.x, tgt.y, {
               finalTotal: total, label: "MISS", color: "#94a3b8", isHit: false, mode: "enemy",
-              fromX: u.x, fromY: u.y, tetherColor: "#f97316"
+              fromX: u.x, fromY: u.y, tetherColor: "#f97316", fxStyle: "fireball"
             });
           }
           continue;
@@ -659,13 +800,15 @@ async function runFaction(units, isAlly, events, hooks) {
       const def = target.isPlayer ? playerDefense() : unitDefense(target, isRangedAtk);
       const hit = d20 === 20 || (d20 !== 1 && total >= def);
       const crit = d20 === 20;
-      const tetherCol = isAlly ? "#f59e0b" : "#ef4444";
+      const npcFxStyle = getAttackFxStyle(u, isRangedAtk);
+      const isAquaticBeast = npcFxStyle === "beast_claw" && /\b(serpent|kraken|leviathan|kelpie|reef|river\s+drake|eel|lurker|tide)\b/i.test(String(u.name || ""));
+      const tetherCol = isAquaticBeast ? "#2dd4bf" : (isAlly ? "#f59e0b" : "#ef4444");
       if (hit) {
         const dmg = crit ? (u.dmg || 3) + 2 : (u.dmg || 3);
         await pushDiceFX(target.x, target.y, {
           finalTotal: total, label: crit ? "CRIT!" : "HIT!", dmgText: `-${dmg}`,
           color: isAlly ? "#38bdf8" : "#f87171", isHit: true, isCrit: crit, mode: isAlly ? "ally" : "enemy",
-          fromX: u.x, fromY: u.y, tetherColor: tetherCol
+          fromX: u.x, fromY: u.y, tetherColor: tetherCol, fxStyle: npcFxStyle
         });
         if (target.isPlayer) {
           const res = applyPlayerDamageWithSoak(dmg);
@@ -682,8 +825,11 @@ async function runFaction(units, isAlly, events, hooks) {
           if (store.character.hp <= 0) { finishBattle("death", hooks); return "stop"; }
         } else {
           target.hp = Math.max(0, target.hp - dmg);
-          if (target && target.hp <= 0) _awardCombatKillXP(target);
+          if (isAlly && target && target.hp <= 0) _awardCombatKillXP(target);
           events.push(`${u.name} hits ${target.name} (-${dmg})`);
+          if (!isAlly && !target.isPlayer && target.hp <= 0) {
+            await handleAllyDowned(target, events, hooks);
+          }
           if (isAlly && combat.enemies.filter((e) => e.hp > 0 && !e.escaped).length === 0) {
             finishBattle("victory", hooks);
             return "stop";
@@ -692,7 +838,7 @@ async function runFaction(units, isAlly, events, hooks) {
       } else {
         await pushDiceFX(target.x, target.y, {
           finalTotal: total, label: "MISS", color: "#94a3b8", isHit: false, mode: isAlly ? "ally" : "enemy",
-          fromX: u.x, fromY: u.y, tetherColor: tetherCol
+          fromX: u.x, fromY: u.y, tetherColor: tetherCol, fxStyle: npcFxStyle
         });
       }
       return "done";
@@ -723,7 +869,7 @@ async function runFaction(units, isAlly, events, hooks) {
       u.id,
       u.role === "stalker" ? 2 : 1
     );
-    if (next.x !== u.x || next.y !== u.y) { u.x = next.x; u.y = next.y; const _hzDead = await applyHexHazardOnEnter(u, u.x, u.y, false, events, hooks); if (_hzDead) { if (!isAlly) _awardCombatKillXP(u); if (combat.enemies.filter((e) => e.hp > 0 && !e.escaped).length === 0) { finishBattle("victory", hooks); return "stop"; } continue; } }
+    if (next.x !== u.x || next.y !== u.y) { u.x = next.x; u.y = next.y; const _hzDead = await applyHexHazardOnEnter(u, u.x, u.y, false, events, hooks); if (_hzDead) { if (!isAlly) _awardCombatKillXP(u); else await handleAllyDowned(u, events, hooks); if (combat.enemies.filter((e) => e.hp > 0 && !e.escaped).length === 0) { finishBattle("victory", hooks); return "stop"; } continue; } }
     // Stalkers can attack immediately after moving up to 2 hexes into melee range
     if (u.role === "stalker" && distDet(u, target) <= 1) {
       const res = await resolveNpcAttack();
@@ -805,11 +951,16 @@ export async function runNonPlayerTurns(playerNote = "", skipEnemies = false, ho
 }
 
 export function finishBattle(reason, hooks = {}) {
+  if (combat.pendingRevival?.resolve) {
+    const staleResolve = combat.pendingRevival.resolve;
+    combat.pendingRevival = null;
+    staleResolve(null);
+  }
   combat.active = false;
   combat.turnBusy = false;
   combat.bracing = false;
 
-  // Sync companion HP & enforce permadeath cleanly in one place
+  // Sync companion HP & preserve unresolved knockdown saves
   const fallen = [];
   const saved = [];
   if (store.character && Array.isArray(store.character.companions)) {
@@ -817,20 +968,22 @@ export function finishBattle(reason, hooks = {}) {
     for (let i = store.character.companions.length - 1; i >= 0; i--) {
       const comp = store.character.companions[i];
       const u = byName.get(comp.name.toLowerCase());
-      if (!u) continue;
+      if (!u || u.permadead) continue;
       if (u.hp <= 0) {
         comp.hp = 0;
         comp.pendingRevival = true;
-        fallen.push(`${comp.name} (Down — open Party to roll Revival Save!)`);
+        fallen.push(`${comp.name} (Down — roll Revival Save!)`);
       } else {
         comp.hp = Math.max(1, Math.min(comp.maxHp, u.hp));
+        comp.pendingRevival = false;
       }
     }
   }
-  if (fallen.length || saved.length) {
+  if (fallen.length || saved.length || (combat.fallenLog && combat.fallenLog.length)) {
     const parts = [];
     if (saved.length) parts.push(`Revived: ${saved.join(", ")}.`);
-    if (fallen.length) parts.push(`Lost: ${fallen.join(", ")}.`);
+    if (combat.fallenLog && combat.fallenLog.length) parts.push(`💀 Fallen in battle: ${combat.fallenLog.join(", ")}.`);
+    if (fallen.length) parts.push(`Downed: ${fallen.join(", ")}.`);
     store.fallenNotice = parts.join(" ");
   }
 
@@ -929,6 +1082,7 @@ export function finishBattle(reason, hooks = {}) {
             }
             gate.stage = "ready_to_turn_in";
             gate.status = "ready_to_turn_in";
+            resetChapterStall(5);
 
             // Immediately flip formal Chapter quest card & compass pointer to Turn-In
             const leadId = `ch_gate_lair_${gate.chapter}`;
@@ -1099,6 +1253,7 @@ function _awardCombatKillXP(unit) {
     if ((store.character?.companions || []).includes(unit)) return 0;
   }
   if (typeof viewState !== "undefined" && (viewState.allies || []).includes(unit)) return 0;
+  if ((combat.allies || []).includes(unit)) return 0;
   unit._xpAwarded = true;
   const mhp = Number(unit.maxHp || unit.hp || 8);
   const role = String(unit.role || "").toLowerCase();
@@ -1168,6 +1323,41 @@ function getWandBonus() {
   return Math.max(0, parseItemBonus(hand || "")?.val || 0);
 }
 
+export function getDefaultPreparedSpellId(charObj = store.character) {
+  if (!hasWandEquipped(charObj)) return null;
+  const ws = ensureSpellbook(charObj);
+  const prep = Array.isArray(ws.prepared) ? ws.prepared : [];
+  if (prep[0] && SPELL_BY_ID[prep[0]]) return prep[0];
+  for (const sid of prep) {
+    if (sid && SPELL_BY_ID[sid]) return sid;
+  }
+  return null;
+}
+
+export function resolveDefaultSpellForEnemyClick(charObj = store.character) {
+  const defSid = getDefaultPreparedSpellId(charObj);
+  if (!defSid) return { spellId: null, blockedReason: null };
+  const sp = SPELL_BY_ID[defSid];
+  if (sp.target === "enemy" || (sp.target === "hex" && sp.id !== "brick_wall")) {
+    return { spellId: defSid, blockedReason: null };
+  }
+  const ws = ensureSpellbook(charObj);
+  const prep = Array.isArray(ws.prepared) ? ws.prepared : [];
+  const firstOffense = prep.find((sid) => sid && SPELL_BY_ID[sid]?.target === "enemy");
+  if (firstOffense) return { spellId: firstOffense, blockedReason: null };
+  return {
+    spellId: null,
+    blockedReason: `${sp.icon} ${sp.name} (Slot 1) targets ${sp.target === "ally" ? "allies" : "an empty hex"} — pick an attack spell or click a valid target.`
+  };
+}
+
+export function shouldCombatClickMoveInsteadOfCast(armedSpellId, { dist, blocked, hasEnemy, hasAlly, isSelf }) {
+  if (!armedSpellId || dist !== 1 || blocked || hasEnemy || hasAlly || isSelf) return false;
+  const sp = SPELL_BY_ID[armedSpellId];
+  if (!sp) return true;
+  return sp.target === "enemy" || sp.target === "ally";
+}
+
 export async function castPlayerSpell(spellId, tx, ty, hooks = {}) {
   if (!combat.active || combat.turnBusy) return false;
   if (combat.concentration && combat.concentration.roundsLeft > 0) {
@@ -1226,7 +1416,7 @@ export async function castPlayerSpell(spellId, tx, ty, hooks = {}) {
         note = `Cast Heal on ${ally.name} (+${amt} HP)`;
       }
       playHealChime();
-      await pushPopFX(tx, ty, `+${amt}`, "#4ade80", "HEAL", { fromX: viewState.player.x, fromY: viewState.player.y, tetherColor: "#4ade80" });
+      await pushPopFX(tx, ty, `+${amt}`, "#4ade80", "HEAL", { fromX: viewState.player.x, fromY: viewState.player.y, tetherColor: "#4ade80", fxStyle: "heal", dur: isSelf ? 640 : 780, flightMs: isSelf ? 120 : 360, isHit: true });
     } else if (sp.id === "ward") {
       const amt = Math.max(2, 2 + wandBonus + highWisBonus);
       if (isSelf) {
@@ -1239,7 +1429,7 @@ export async function castPlayerSpell(spellId, tx, ty, hooks = {}) {
         note = `Cast Ward on ${ally.name} (+${amt} guard)`;
       }
       playHealChime();
-      await pushPopFX(tx, ty, `🛡️+${amt}`, "#38bdf8", "WARD", { fromX: viewState.player.x, fromY: viewState.player.y, tetherColor: "#38bdf8" });
+      await pushPopFX(tx, ty, `🛡️+${amt}`, "#38bdf8", "WARD", { fromX: viewState.player.x, fromY: viewState.player.y, tetherColor: "#38bdf8", fxStyle: "ward", dur: isSelf ? 640 : 780, flightMs: isSelf ? 120 : 360, isHit: true });
     } else if (sp.id === "antidote") {
       if (isSelf) {
         store.character.poisoned = false;
@@ -1254,7 +1444,7 @@ export async function castPlayerSpell(spellId, tx, ty, hooks = {}) {
         note = `Cast Antidote on ${ally.name} (cleansed)`;
       }
       playHealChime();
-      await pushPopFX(tx, ty, "✨", "#2dd4bf", "CLEANSED", { fromX: viewState.player.x, fromY: viewState.player.y, tetherColor: "#2dd4bf" });
+      await pushPopFX(tx, ty, "✨", "#2dd4bf", "CLEANSED", { fromX: viewState.player.x, fromY: viewState.player.y, tetherColor: "#2dd4bf", fxStyle: "cleanse", dur: isSelf ? 640 : 780, flightMs: isSelf ? 120 : 360, isHit: true });
     }
 
     combat.lastControlCast = { spellId: null, targetId: null };
@@ -1293,7 +1483,8 @@ export async function castPlayerSpell(spellId, tx, ty, hooks = {}) {
     });
     combat.concentration = { spellId: sp.id, x: tx, y: ty, roundsLeft: 2 };
     const col = sp.id === "lava" ? "#f97316" : sp.id === "ice_sheet" ? "#38bdf8" : sp.id === "gas_cloud" ? "#a3e635" : "#d6d3d1";
-    await pushPopFX(tx, ty, sp.icon, col, `${sp.name.toUpperCase()} (2r)`, { fromX: viewState.player.x, fromY: viewState.player.y, tetherColor: col });
+    const hexStyle = sp.id === "lava" ? "hex_lava" : sp.id === "ice_sheet" ? "hex_ice" : sp.id === "gas_cloud" ? "hex_gas" : "hex_wall";
+    await pushPopFX(tx, ty, sp.icon, col, `${sp.name.toUpperCase()} (2r)`, { fromX: viewState.player.x, fromY: viewState.player.y, tetherColor: col, fxStyle: hexStyle, dur: 840, flightMs: 420, isHit: true });
     hooks.syncUI?.();
     const wasSurp = combat.surprise; combat.surprise = false;
     setTimeout(() => runNonPlayerTurns(`Cast ${sp.name} (Concentrating 2r)`, wasSurp, hooks), 160);
@@ -1316,7 +1507,15 @@ export async function castPlayerSpell(spellId, tx, ty, hooks = {}) {
     if (combat.lastControlCast.spellId === sp.id && combat.lastControlCast.targetId === en.id) {
       combat.lastControlCast = { spellId: null, targetId: null };
       note = `${sp.name} fizzled on ${en.name}!`;
-      await pushPopFX(en.x, en.y, "FIZZLE", "#94a3b8", "NO EFFECT", { fromX: viewState.player.x, fromY: viewState.player.y, tetherColor: "#94a3b8" });
+      await pushPopFX(en.x, en.y, "FIZZLE", "#94a3b8", "NO EFFECT", {
+        fromX: viewState.player.x,
+        fromY: viewState.player.y,
+        tetherColor: "#94a3b8",
+        fxStyle: sp.id === "snow_ball" ? "snowball" : "fear",
+        dur: 840,
+        flightMs: sp.id === "snow_ball" ? 450 : 420,
+        isHit: false
+      });
       const wasSurp = combat.surprise; combat.surprise = false;
       setTimeout(() => runNonPlayerTurns(note, wasSurp, hooks), 160);
       return true;
@@ -1326,13 +1525,21 @@ export async function castPlayerSpell(spellId, tx, ty, hooks = {}) {
     if (sp.id === "snow_ball") {
       en.frozen = 1;
       note = `Froze ${en.name} (skips next turn)`;
-      await pushPopFX(en.x, en.y, "❄️", "#38bdf8", "FROZEN!", { fromX: viewState.player.x, fromY: viewState.player.y, tetherColor: "#38bdf8" });
+      await pushPopFX(en.x, en.y, "❄️", "#38bdf8", "FROZEN!", {
+        fromX: viewState.player.x,
+        fromY: viewState.player.y,
+        tetherColor: "#38bdf8",
+        fxStyle: "snowball",
+        dur: 960,
+        flightMs: 500,
+        isHit: true
+      });
     } else {
       const away = stepAway(en, viewState.player, en.id);
       en.x = away.x; en.y = away.y;
       en.feared = 1;
       note = `Feared ${en.name} (pushed & skips turn)`;
-      await pushPopFX(en.x, en.y, "😱", "#c084fc", "FEARED!", { fromX: viewState.player.x, fromY: viewState.player.y, tetherColor: "#c084fc" });
+      await pushPopFX(en.x, en.y, "😱", "#c084fc", "FEARED!", { fromX: viewState.player.x, fromY: viewState.player.y, tetherColor: "#c084fc", fxStyle: "fear", dur: 840, flightMs: 420, isHit: true });
       await applyHexHazardOnEnter(en, en.x, en.y, false, null, hooks);
       if (en.hp <= 0) _awardCombatKillXP(en);
     }
@@ -1347,12 +1554,12 @@ export async function castPlayerSpell(spellId, tx, ty, hooks = {}) {
       if (hit) {
         const base = Math.max(6, 6 + Math.max(0, intMod) + wandBonus + highIntBonus);
         const dmg = crit ? base + 3 : base;
-        await pushDiceFX(en.x, en.y, { finalTotal: total, label: crit ? "CRIT!" : "FIRE BALL!", dmgText: `-${dmg}`, color: "#fb923c", isHit: true, isCrit: crit, mode: "player", fromX: viewState.player.x, fromY: viewState.player.y, tetherColor: "#f97316" });
+        await pushDiceFX(en.x, en.y, { finalTotal: total, label: crit ? "CRIT!" : "FIRE BALL!", dmgText: `-${dmg}`, color: "#fb923c", isHit: true, isCrit: crit, mode: "player", fromX: viewState.player.x, fromY: viewState.player.y, tetherColor: "#f97316", fxStyle: "fireball" });
         en.hp = Math.max(0, en.hp - dmg);
         if (en.hp <= 0) _awardCombatKillXP(en);
         note = `Fire Ball hit ${en.name} (-${dmg})`;
       } else {
-        await pushDiceFX(en.x, en.y, { finalTotal: total, label: "MISS", color: "#94a3b8", isHit: false, mode: "player", fromX: viewState.player.x, fromY: viewState.player.y, tetherColor: "#f97316" });
+        await pushDiceFX(en.x, en.y, { finalTotal: total, label: "MISS", color: "#94a3b8", isHit: false, mode: "player", fromX: viewState.player.x, fromY: viewState.player.y, tetherColor: "#f97316", fxStyle: "fireball" });
         note = `Fire Ball missed ${en.name}`;
       }
     } else if (sp.id === "lightning_ball") {
@@ -1363,7 +1570,7 @@ export async function castPlayerSpell(spellId, tx, ty, hooks = {}) {
       if (hit) {
         const base = Math.max(4, 4 + Math.max(0, intMod) + wandBonus + highIntBonus);
         const dmg = crit ? base + 2 : base;
-        await pushDiceFX(en.x, en.y, { finalTotal: total, label: crit ? "CRIT!" : "LIGHTNING!", dmgText: `-${dmg}`, color: "#facc15", isHit: true, isCrit: crit, mode: "player", fromX: viewState.player.x, fromY: viewState.player.y, tetherColor: "#facc15" });
+        await pushDiceFX(en.x, en.y, { finalTotal: total, label: crit ? "CRIT!" : "LIGHTNING!", dmgText: `-${dmg}`, color: "#facc15", isHit: true, isCrit: crit, mode: "player", fromX: viewState.player.x, fromY: viewState.player.y, tetherColor: "#facc15", fxStyle: "lightning" });
         en.hp = Math.max(0, en.hp - dmg);
         if (en.hp <= 0) _awardCombatKillXP(en);
         note = `Lightning hit ${en.name} (-${dmg})`;
@@ -1373,11 +1580,11 @@ export async function castPlayerSpell(spellId, tx, ty, hooks = {}) {
           const arcDmg = Math.max(2, Math.floor(dmg / 2));
           arcTarget.hp = Math.max(0, arcTarget.hp - arcDmg);
           if (arcTarget.hp <= 0) _awardCombatKillXP(arcTarget);
-          await pushPopFX(arcTarget.x, arcTarget.y, `-${arcDmg}`, "#fde047", "ARC!", { fromX: en.x, fromY: en.y, tetherColor: "#facc15" });
+          await pushPopFX(arcTarget.x, arcTarget.y, `-${arcDmg}`, "#fde047", "ARC!", { fromX: en.x, fromY: en.y, tetherColor: "#facc15", fxStyle: "lightning", dur: 640, flightMs: 280, isHit: true });
           note += ` & arced to ${arcTarget.name} (-${arcDmg})`;
         }
       } else {
-        await pushDiceFX(en.x, en.y, { finalTotal: total, label: "MISS", color: "#94a3b8", isHit: false, mode: "player", fromX: viewState.player.x, fromY: viewState.player.y, tetherColor: "#facc15" });
+        await pushDiceFX(en.x, en.y, { finalTotal: total, label: "MISS", color: "#94a3b8", isHit: false, mode: "player", fromX: viewState.player.x, fromY: viewState.player.y, tetherColor: "#facc15", fxStyle: "lightning" });
         note = `Lightning Ball missed ${en.name}`;
       }
     } else if (sp.id === "poison_gas") {
@@ -1385,7 +1592,7 @@ export async function castPlayerSpell(spellId, tx, ty, hooks = {}) {
       en.poisonTurns = 2;
       en.poisonDmg = pDmg;
       note = `Poison Gas on ${en.name} (${pDmg}/rd for 2r)`;
-      await pushPopFX(en.x, en.y, `☠️${pDmg}/r`, "#a3e635", "POISON (2r)", { fromX: viewState.player.x, fromY: viewState.player.y, tetherColor: "#a3e635" });
+      await pushPopFX(en.x, en.y, `☠️${pDmg}/r`, "#a3e635", "POISON (2r)", { fromX: viewState.player.x, fromY: viewState.player.y, tetherColor: "#a3e635", fxStyle: "poison", dur: 840, flightMs: 420, isHit: true });
     }
   }
 

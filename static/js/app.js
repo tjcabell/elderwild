@@ -65,12 +65,14 @@ function setHudLocationPlaque(name, rawKind = "", mode = "overworld", subExtra =
 function clearStoryAndActionsPanel(reason = "") {
   try {
     if (Array.isArray(store.chat)) store.chat.length = 0;
+    store._drawerHistoryStart = Array.isArray(store.history) ? store.history.length : 0;
     store.quickActions = [];
+    store.fallenNotice = "";
     // Preserve active loot offer so victory drops aren't wiped on panel clear
     if (store._lootCapState) store._lootCapState = null;
     const hist = document.getElementById("history-log");
     if (hist) hist.innerHTML = "";
-    for (const id of ["quick-actions", "actions-list", "story-log", "dm-story", "loot-offer"]) {
+    for (const id of ["latest-exchange", "quick-actions", "actions-list", "story-log", "dm-story", "loot-offer"]) {
       const el = document.getElementById(id);
       if (el) {
         el.innerHTML = "";
@@ -83,22 +85,22 @@ function clearStoryAndActionsPanel(reason = "") {
   }
 }
 
-import { store, ABILITIES, MAX_COMPANIONS, getMaxCompanions, esc, getMod, fmtMod, roll4d6, getCopper, setCopper, fmtGP, fmtCoinsShort, formatItemBadge, getEffectiveStat, getDefenseBreakdown, saveState, loadState, createCharacter, wipeSave, getTrackedLead, setTrackedLead, setCompassTarget, getCurrentStoryChapter, advanceStoryChapter, isRecruitFailed, markRecruitFailed, getInterlocutorName, awardXP, getXpProgress, spendStatPoint, chooseMilestonePerk, MILESTONE_PERKS, ensureProgressionFields, parseStackItem, formatStackItem, consumeBackpackOne, ensureSoakPool, restorePlayerSoak, getMaxSoak, ensureAlignment, getAlignmentInfo, adjustAlignment, addItemToBackpack, mergeBackpackSlots, recordWorldDelta, applyPlayerDamageWithSoak, ensureChapterGate, bypassChapterGate, CHAPTER_NOTICEBOARD_POSTS, getNoticeboardPostForChapter, evaluateChapterGateProgress, recordChapterChecklistProgress, isChapterChecklistComplete, ensureCompanionFields, getLoyaltyMeta, getCompanionLeaveChance, getCompanionXpThreshold, adjustCompanionLoyalty, tryCompanionSearchGearUpgrade, getLockpickInfo, grantLockpickPractice, ensureLockpickSkill, WAND_XP_PER_SPELL, SPELL_DEFS, SPELL_BY_ID, hasWandEquipped, getWandSkillInfo, learnWandSpell, setPreparedSpell, STARTER_KITS } from "./state.js";
-import { viewState, OVERWORLD_R, DETAIL_R, DETAIL_TERRAIN, axialDist, owHexToPx, pxToOwHex, wrapQ, shortestDeltaQ, clampR, MAX_R, isArcticBorder, detHexToPx, distDet, tKey, getTerrain, isBlocked, biomeAt, classifyWaterKind, isMountainTerrain, nearOrOnWater, getOverworldHexInfo, canEnterHex, revealOverworldAround, triggerStepTrudge, flashNotice, updateCameraTarget, getBiomeFill, openDetailMap, revealDetailAroundPlayer, persistSubmap, exitToOverworld, compassBearing, spawnHiddenLandmarkAt, matchKnownLandmarkInText, extractDirFromText, fmtMiles, ensureOverworldRoamingEnemies, tickOverworldRoamingEnemies, getRoamingEnemyAt, calmOverworldChasers, getOverworldRoadEdges, ensureOverworldMountsAndBoats, makeTownGuardsHostile, stepHostileTownGuards, spawnTownGuardReinforcement, findOverworldPath, stepUnderworldEnemies, openEncounterRoom, stepTownNpcs, isRoadHex, isNearRoadHex, getWayStations, hasWayStationAt, establishWayStation, removeRoadAtHex } from "./world.js";
+import { store, ABILITIES, MAX_COMPANIONS, getMaxCompanions, esc, getMod, fmtMod, roll4d6, getCopper, setCopper, fmtGP, fmtCoinsShort, formatItemBadge, getEffectiveStat, getDefenseBreakdown, saveState, loadState, createCharacter, wipeSave, getTrackedLead, setTrackedLead, setCompassTarget, getCurrentStoryChapter, advanceStoryChapter, isRecruitFailed, markRecruitFailed, getInterlocutorName, selectDrawerHistory, getSettings, saveSettings, resolveMovementKey, awardXP, getXpProgress, spendStatPoint, chooseMilestonePerk, MILESTONE_PERKS, ensureProgressionFields, parseStackItem, formatStackItem, consumeBackpackOne, ensureSoakPool, restorePlayerSoak, getMaxSoak, ensureAlignment, getAlignmentInfo, adjustAlignment, addItemToBackpack, mergeBackpackSlots, recordWorldDelta, applyPlayerDamageWithSoak, ensureChapterGate, bypassChapterGate, getStoryStallMeta, resetChapterStall, CHAPTER_NOTICEBOARD_POSTS, getNoticeboardPostForChapter, evaluateChapterGateProgress, recordChapterChecklistProgress, isChapterChecklistComplete, ensureCompanionFields, getLoyaltyMeta, getCompanionLeaveChance, getCompanionXpThreshold, adjustCompanionLoyalty, tryCompanionSearchGearUpgrade, getLockpickInfo, grantLockpickPractice, ensureLockpickSkill, WAND_XP_PER_SPELL, SPELL_DEFS, SPELL_BY_ID, hasWandEquipped, getWandSkillInfo, learnWandSpell, setPreparedSpell, STARTER_KITS } from "./state.js";
+import { viewState, OVERWORLD_R, DETAIL_R, DETAIL_TERRAIN, axialDist, owHexToPx, pxToOwHex, wrapQ, shortestDeltaQ, clampR, MAX_R, isArcticBorder, detHexToPx, distDet, tKey, getTerrain, isBlocked, biomeAt, classifyWaterKind, isMountainTerrain, nearOrOnWater, getOverworldHexInfo, canEnterHex, revealOverworldAround, ensureStarterVillage, pickStarterOverworldHex, triggerStepTrudge, flashNotice, updateCameraTarget, getBiomeFill, openDetailMap, revealDetailAroundPlayer, persistSubmap, exitToOverworld, compassBearing, spawnHiddenLandmarkAt, matchKnownLandmarkInText, extractDirFromText, fmtMiles, ensureOverworldRoamingEnemies, tickOverworldRoamingEnemies, getRoamingEnemyAt, calmOverworldChasers, getOverworldRoadEdges, ensureOverworldMountsAndBoats, makeTownGuardsHostile, stepHostileTownGuards, spawnTownGuardReinforcement, findOverworldPath, stepUnderworldEnemies, openEncounterRoom, stepTownNpcs, isRoadHex, isNearRoadHex, getWayStations, hasWayStationAt, establishWayStation, removeRoadAtHex } from "./world.js";
 import {
   combat, weaponInfo, playerDefense, findHealItem, runSurpriseRoll,
   attemptCombatEscape, attackEnemyAt, runNonPlayerTurns, pushPopFX
-, startBattle, toggleCombatPace, castPlayerSpell, isHexWallBlocked, applyHexHazardOnEnter, triggerPlayerTaunt } from "./combat.js";
+, startBattle, toggleCombatPace, castPlayerSpell, isHexWallBlocked, applyHexHazardOnEnter, triggerPlayerTaunt, resolvePendingRevivalRoll, getDefaultPreparedSpellId, resolveDefaultSpellForEnemyClick, shouldCombatClickMoveInsteadOfCast } from "./combat.js";
 import { shopUI, buyShopItem, sellPackItem, hireMercenary, collectPendingCoins, renderShopHTML, getHealAmount, acceptTavernContract, turnInContract, getCompanionUpkeep, tickCompanionOverworld, setElderHallTab, acceptElderCharter, claimElderCharter, buyCartographerChart, checkElderCharterProgress, turnInMedallions, useTreasureMap, rollVictoryLoot, detectVenue, syncCaravanStock, turnInChapterGate, completeDeliveryQuest, enrichMercCard, renderMercPortraitSVG, sellAllVendorItems, craftCampRecipe, useCampSupplySlot } from "./economy.js";
 import { sendTurn } from "./dm.js";
 import { extractDebtItemName, _removeDebtItem, getDebtLead, createResurrectionDebtContract, ensureResurrectionDebtContract, drawResurrectionDebtTracker } from "./resurrection-debt.js";
 import { campFadeTransition, buildCampgroundScene, pickCampAmbushEnemies, drawCampgroundOverlay } from "./campground.js";
-import { openNoticeboardModal, closeNoticeboardModal } from "./ui-modals.js";
+import { openNoticeboardModal, closeNoticeboardModal, openAlignmentModal } from "./ui-modals.js";
 import { initXpAndHudSystems } from "./ui-xp-hud.js";
 import { traceHex, getOwViewMode, owTiltY, owUncurvePt, submapUncurvePt, traceOwHex25D, tickOverworldWeatherVisual, recordSnowTrackStep, drawOverworld } from "./render-overworld.js";
 import { isCastleFullyLitView, drawDetailAndCombat } from "./render-detail.js";
 import { LANDMARK_META, classifyLandmarkCategory, drawLandmarkIcon, DETAIL_POI_META, classifyDetailPoi, isBossPoi, drawBossPoiIcon, drawDetailPoiIcon, isRoamingBeast, drawRoamingEnemyIcon, drawPlayerToken, classifyCombatRole, drawCombatUnitToken, classifyNpcFigurine, drawFigurineToken } from "./render-icons.js";
-import { animateOverlayD20, playCoinClink, playHealChime, playDiceSfx, speakDM, toggleVoice, repeatDMVoice, isVoiceMuted, playStepSfx, syncLocationMusic, toggleMusic, isMusicMuted, getMusicVolume, setMusicVolume } from "./audio.js";
+import { animateOverlayD20, playCoinClink, playHealChime, playDiceSfx, speakDM, toggleVoice, repeatDMVoice, isVoiceMuted, playStepSfx, syncLocationMusic, toggleMusic, isMusicMuted, getMusicVolume, setMusicVolume, getSfxVolume, setSfxVolume, isSfxMuted, toggleSfx } from "./audio.js";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("game-canvas");
@@ -154,8 +156,44 @@ function showNotice(msg, kind = "dmg") {
 
 function setDrawerOpen(open) {
   drawerOpen = Boolean(open);
+  if (!drawerOpen) {
+    if (Array.isArray(store.history)) store._drawerHistoryStart = store.history.length;
+    store.fallenNotice = "";
+  }
   $("story-drawer").classList.toggle("open", drawerOpen);
   if (drawerOpen) $("drawer-badge").classList.add("hidden");
+}
+
+function closeDrawerIfEmpty() {
+  if (!drawerOpen || store.busy) return;
+  const c = store.character;
+  const hasDowned = !combat.active && Array.isArray(c?.companions) && c.companions.some((comp) => comp && comp.pendingRevival);
+  const latestEl = $("latest-exchange");
+  const hasLatest = Boolean(latestEl && !latestEl.classList.contains("hidden") && latestEl.style.display !== "none" && latestEl.textContent.trim());
+  const debtEl = $("debt-bar");
+  const hasDebt = Boolean(debtEl && !debtEl.classList.contains("hidden") && debtEl.textContent.trim());
+  const npcEl = $("npc-lead-bar");
+  const hasNpcBar = Boolean(npcEl && !npcEl.classList.contains("hidden") && npcEl.style.display !== "none" && npcEl.textContent.trim());
+  const campRemEl = $("camp-reminder-bar");
+  const hasCampRem = Boolean(campRemEl && campRemEl.textContent.trim());
+  const shopEl = $("shop-panel");
+  const hasShop = Boolean(store.activeVenue || (shopEl && !shopEl.classList.contains("hidden") && shopEl.textContent.trim()));
+  const hasContent = Boolean(
+    hasShop ||
+    store.pendingLoot ||
+    (Number(store.pendingCoinsCopper) || 0) > 0 ||
+    store.pendingCompanion ||
+    store.pendingLeave ||
+    store.fallenNotice ||
+    hasDowned ||
+    (store.quickActions || []).length > 0 ||
+    (store.rollChoices || []).length > 0 ||
+    hasLatest ||
+    hasDebt ||
+    hasNpcBar ||
+    hasCampRem
+  );
+  if (!hasContent) setDrawerOpen(false);
 }
 
 function showYouDiedOverlay(onDone) {
@@ -283,7 +321,10 @@ function syncHUD() {
 
   const partyBtn = $("btn-party") || $("hud-party");
   if (partyBtn) {
-    partyBtn.textContent = `🤝 Party ${c.companions.length}/${getMaxCompanions()}`;
+    const hasPendingSave = (c.companions || []).some((comp) => comp && comp.pendingRevival);
+    partyBtn.textContent = hasPendingSave
+      ? `🤝 Party ${c.companions.length}/${getMaxCompanions()} · 💀 Save!`
+      : `🤝 Party ${c.companions.length}/${getMaxCompanions()}`;
     // Remove old Act/Chapter pill if present
     const oldStoryBtn = document.getElementById("story-tracker-bar");
     if (oldStoryBtn) oldStoryBtn.remove();
@@ -311,9 +352,8 @@ function syncHUD() {
         "vertical-align:middle"
       ].join(";");
       xpBarBtn.addEventListener("click", () => {
-        if ($("slot-feedback")) $("slot-feedback").textContent = "";
-        renderLoadoutModal();
-        $("loadout-modal")?.classList.remove("hidden");
+        renderProfileModal();
+        $("profile-modal")?.classList.remove("hidden");
       });
       partyBtn.insertAdjacentElement("afterend", xpBarBtn);
     }
@@ -324,8 +364,8 @@ function syncHUD() {
       xpBarBtn.style.borderColor = hasPending ? "#4ade80" : "rgba(234,179,8,0.52)";
       xpBarBtn.style.boxShadow = hasPending ? "0 0 10px rgba(74,222,128,0.35)" : "none";
       xpBarBtn.title = hasPending
-        ? `Level ${xpInfo.level} · Unspent Level-Up point! Click to open Loadout.`
-        : `Level ${xpInfo.level} · ${xpInfo.xp.toLocaleString()} / ${xpInfo.nextFloor.toLocaleString()} XP (${xpInfo.pct.toFixed(0)}%)`;
+        ? `Level ${xpInfo.level} · Unspent Level-Up point! Click to open Character Profile.`
+        : `Level ${xpInfo.level} · ${xpInfo.xp.toLocaleString()} / ${xpInfo.nextFloor.toLocaleString()} XP (${xpInfo.pct.toFixed(0)}%) — Click for Profile & Attributes`;
       const rightTxt = hasPending
         ? `<span style="color:#86efac;font-weight:800;">✨ Level Up!</span>`
         : (xpInfo.isMax
@@ -494,6 +534,7 @@ function syncHUD() {
     musicBtn.addEventListener("click", () => {
       const on = toggleMusic();
       musicBtn.textContent = `🎵 Music: ${on ? "ON" : "OFF"}`;
+      applySettingsToDOM();
     });
     voiceBtn.parentElement.insertBefore(musicBtn, voiceBtn.nextSibling);
   }
@@ -516,6 +557,7 @@ function syncHUD() {
     musicVol.value = String(Math.round(getMusicVolume() * 100));
     musicVol.addEventListener("input", () => {
       setMusicVolume(Number(musicVol.value) / 100);
+      applySettingsToDOM();
     });
     musicBtn.parentElement.insertBefore(musicVol, musicBtn.nextSibling);
   }
@@ -560,11 +602,12 @@ function syncHUD() {
         const csp = SPELL_BY_ID[conc.spellId];
         spellBar.innerHTML = `<span style="font-size:12px;font-weight:700;color:#fde68a;padding:0.2rem 0.45rem;">✨ Concentrating: ${csp ? `${csp.icon} ${esc(csp.name)}` : "Spell"} (${conc.roundsLeft}r left)</span>`;
       } else {
+        const defaultSid = getDefaultPreparedSpellId(store.character);
         spellBar.innerHTML = [0, 1, 2, 3].map((idx) => {
           const sid = ws.prepared[idx] || "";
           const sp = sid ? SPELL_BY_ID[sid] : null;
           if (!sp) return `<button type="button" class="spell-slot-btn" disabled><span class="spell-slot-key">${idx + 1}</span><span>Empty</span></button>`;
-          const armed = combat.armedSpell === sp.id;
+          const armed = combat.armedSpell ? (combat.armedSpell === sp.id) : (sp.id === defaultSid);
           return `<button type="button" class="spell-slot-btn${armed ? " armed" : ""}" data-combat-spell="${sp.id}" title="${esc(sp.desc)} (Range 5)"><span class="spell-slot-key">${idx + 1}</span><span>${sp.icon} ${esc(sp.name)}</span></button>`;
         }).join("");
       }
@@ -600,10 +643,16 @@ function syncHUD() {
     else if (!combat.usedSecondWind) { healBtn.disabled = false; healBtn.textContent = "Bind Wounds (+3)"; }
     else { healBtn.disabled = true; healBtn.textContent = "No Heals"; }
 
-    if (!combat.surpriseChecked) {
+    if (combat.pendingRevival) {
+      const pr = combat.pendingRevival;
       banner.classList.remove("hidden");
       banner.style.pointerEvents = "auto";
-      banner.style.zIndex = "50";
+      banner.style.zIndex = "935";
+      banner.innerHTML = `<div style="display:flex;gap:0.65rem;align-items:center;justify-content:center;flex-wrap:wrap;padding:0.55rem 0.9rem;background:rgba(45,10,14,0.96);border:2px solid #f87171;border-radius:10px;box-shadow:0 8px 26px rgba(0,0,0,0.72);pointer-events:auto;"><span style="font-weight:800;color:#fecaca;">💀 ${esc(pr.name)} is down!</span><button type="button" class="btn primary" style="background:#b45309;color:#fff;font-weight:800;border:1.5px solid #fbbf24;" data-combat-revival-roll="1" ${pr.rolling ? "disabled" : ""}>🎲 Roll Revival Save (DC 12)</button></div>`;
+    } else if (!combat.surpriseChecked) {
+      banner.classList.remove("hidden");
+      banner.style.pointerEvents = "auto";
+      banner.style.zIndex = "935";
       banner.innerHTML = `<div style="display:flex;gap:0.5rem;align-items:center;justify-content:center;flex-wrap:wrap;padding:0.45rem 0.75rem;background:rgba(15,23,42,0.95);border:1.5px solid #facc15;border-radius:10px;box-shadow:0 6px 20px rgba(0,0,0,0.6);pointer-events:auto;"><button type="button" class="btn primary" style="background:#eab308;color:#18181b;font-weight:800;border:1px solid #fef08a;" data-combat-surprise="1">⚡ Roll for Surprise (DC 10)</button><button type="button" class="btn" style="font-size:0.78rem;opacity:0.85;" data-combat-surprise-skip="1">Start Without Surprise</button></div>`;
     } else if (viewState.player.x === viewState.escapeHex.x && viewState.player.y === viewState.escapeHex.y) {
       banner.innerHTML = `<button type="button" class="btn primary" data-combat-escape="1">Attempt Escape (DEX)</button>`;
@@ -704,28 +753,36 @@ function renderDrawer(pendingText = "", isNewScene = false) {
       .replace(/\s*\[(?:ASK_LEAD|RECRUIT_ATTEMPT):[^\]]+\]/gi, "")
       .replace(/^Player:\s*\[(?:DETAIL_INTERACT|HEX_MOVE):[^\]]+\]\s*/i, "Player: ");
   };
+  const { latest: latestEntries, earlier: earlierEntries } = selectDrawerHistory(hist, store._drawerHistoryStart);
   if (pendingText) {
+    latestEl.classList.remove("hidden");
     latestEl.innerHTML = `<div class="log-card pending">${esc(pendingText)}</div>`;
   } else {
-    const lastTwo = hist.slice(-2).filter((e) => !/^Player:\s*\[(?:BATTLE_RESULT|DEATH_REVIVE)/i.test(e));
-    latestEl.innerHTML = lastTwo.map((e) => {
-      const isDM = e.startsWith("DM:");
-      const cleanE = cleanLogEntry(e);
-      const bodyTxt = isDM ? cleanE.replace(/^DM:\s*/i, "") : cleanE;
-      let html = esc(bodyTxt).replace(/\[Rolled d20:\s*([^\]]+)\]/g, '<span class="roll-chip">🎲 $1</span>');
-      let hasQuote = false;
-      if (isDM) {
-        html = html.replace(/(&quot;|")([^"&][^"]*?)(&quot;|")/g, (_, _q1, inner) => {
-          hasQuote = true;
-          return `<span class="ew-dm-quote">"${inner}"</span>`;
-        });
-      }
-      return `<div class="log-card${isDM ? " dm" : ""}${hasQuote ? " has-quote" : ""}">${html}</div>`;
-    }).join("");
+    const visibleLatest = latestEntries.filter((e) => !/^Player:\s*\[(?:BATTLE_RESULT|DEATH_REVIVE)/i.test(e));
+    if (visibleLatest.length === 0) {
+      latestEl.innerHTML = "";
+      latestEl.classList.add("hidden");
+    } else {
+      latestEl.classList.remove("hidden");
+      latestEl.innerHTML = visibleLatest.map((e) => {
+        const isDM = e.startsWith("DM:");
+        const cleanE = cleanLogEntry(e);
+        const bodyTxt = isDM ? cleanE.replace(/^DM:\s*/i, "") : cleanE;
+        let html = esc(bodyTxt).replace(/\[Rolled d20:\s*([^\]]+)\]/g, '<span class="roll-chip">🎲 $1</span>');
+        let hasQuote = false;
+        if (isDM) {
+          html = html.replace(/(&quot;|")([^"&][^"]*?)(&quot;|")/g, (_, _q1, inner) => {
+            hasQuote = true;
+            return `<span class="ew-dm-quote">"${inner}"</span>`;
+          });
+        }
+        return `<div class="log-card${isDM ? " dm" : ""}${hasQuote ? " has-quote" : ""}">${html}</div>`;
+      }).join("");
+    }
   }
 
   // Earlier log
-  const earlier = hist.slice(0, -2).reverse().filter((e) => !/^Player:\s*\[(?:BATTLE_RESULT|DEATH_REVIVE)/i.test(e));
+  const earlier = earlierEntries.slice().reverse().filter((e) => !/^Player:\s*\[(?:BATTLE_RESULT|DEATH_REVIVE)/i.test(e));
   $("history-log").innerHTML = earlier.map((e) => `<div class="log-card${e.startsWith("DM:") ? " dm" : ""}">${esc(cleanLogEntry(e))}</div>`).join("");
 
   /* SUPPRESS_POST_BATTLE_TEXT */
@@ -735,7 +792,7 @@ function renderDrawer(pendingText = "", isNewScene = false) {
   } else if (store._suppressPostBattleText) {
     store._suppressPostBattleText = false;
     const _le = $("latest-exchange");
-    if (_le) _le.classList.remove("hidden");
+    if (_le && latestEntries.length > 0) _le.classList.remove("hidden");
   }
 
   // Coin pickup card
@@ -777,6 +834,7 @@ function renderDrawer(pendingText = "", isNewScene = false) {
 
   // Companion offer / fallen notice
   const compEl = $("companion-offer");
+  const downedComps = (c.companions || []).map((comp, idx) => ({ comp, idx })).filter((x) => x.comp && x.comp.pendingRevival);
   if (store.pendingCompanion) {
     const o = store.pendingCompanion;
     const fee = o.priceCopper || 0;
@@ -802,11 +860,23 @@ function renderDrawer(pendingText = "", isNewScene = false) {
         <button type="button" class="shop-btn" data-comp-convince="1">Convince to Stay (d20${modTxt} vs DC 12)</button>
         <button type="button" class="mini-btn drop" data-comp-letgo="1">Let Them Go</button>
       </div>`;
-  } else if (store.fallenNotice) {
+  } else if (downedComps.length > 0 && !combat.active) {
+    const revBtns = downedComps.map((x) => `<button type="button" class="shop-btn" style="background:#b45309;border-color:#fbbf24;color:#fff;font-weight:700;" data-comp-revive="${x.idx}">🎲 Roll Revival: ${esc(x.comp.name)} (DC 12)</button>`).join("");
     compEl.className = "panel-box red";
     compEl.innerHTML = `
-      <div class="panel-head"><span>💀 Companion Fallen</span><button type="button" class="icon-btn" data-comp-clear-fallen="1">&times;</button></div>
-      <div class="panel-sub">${esc(store.fallenNotice)}</div>`;
+      <div class="panel-head"><span>💀 Companion Downed</span></div>
+      <div class="panel-sub">${store.fallenNotice ? esc(store.fallenNotice) : "Roll a Revival Save to see if they survive!"}</div>
+      <div class="btn-row">${revBtns}</div>`;
+  } else if (store.fallenNotice) {
+    const fn = String(store.fallenNotice);
+    const isDeparture = /^(?:👋|💸)/.test(fn) || /left the party|decided to move on|parted ways|lost interest/i.test(fn);
+    const isRevived = /^🎲/.test(fn);
+    const boxClass = isDeparture ? "panel-box amber" : (isRevived ? "panel-box blue" : "panel-box red");
+    const boxTitle = isDeparture ? "👋 Companion Departed" : (isRevived ? "🎲 Companion Revived" : "💀 Companion Fallen");
+    compEl.className = boxClass;
+    compEl.innerHTML = `
+      <div class="panel-head"><span style="white-space:nowrap;">${boxTitle}</span><button type="button" class="icon-btn" data-comp-clear-fallen="1" title="Dismiss">&times;</button></div>
+      <div class="panel-sub">${esc(fn)}</div>`;
   } else {
     compEl.className = "hidden";
     compEl.innerHTML = "";
@@ -1082,6 +1152,93 @@ function renderDrawer(pendingText = "", isNewScene = false) {
   if (leadsUpdated) saveState();
 }
 
+function renderProfileModal() {
+  const c = store.character;
+  if (!c) return;
+  ensureProgressionFields(c);
+  const xpInfo = getXpProgress(c);
+  const def = getDefenseBreakdown(c);
+  const align = getAlignmentInfo(c);
+  const lock = getLockpickInfo(c);
+  const ws = getWandSkillInfo(c);
+  const wandOn = hasWandEquipped(c);
+
+  const heroEl = $("profile-hero-banner");
+  if (heroEl) {
+    heroEl.innerHTML = `
+      <div class="profile-identity">
+        <div class="profile-name">${esc(c.name || "Wanderer")}</div>
+        <div class="profile-meta">${esc(c.race || "Human")} · Level ${xpInfo.level} · HP ${c.hp}/${c.maxHp} · DEF ${playerDefense()} · Soak ${def.total}</div>
+      </div>
+      <button type="button" class="mini-btn profile-align-btn" data-open-alignment-from-profile="1" title="Open 2D Alignment Chart">⚖️ ${esc(align.label)}</button>`;
+  }
+
+  const progEl = $("modal-xp-box");
+  if (progEl) {
+    const perkPills = (c.perks || []).map((pid) => {
+      const pk = MILESTONE_PERKS.find((x) => x.id === pid);
+      return pk ? `<span class="xp-perk-pill" title="${esc(pk.desc)}">★ ${esc(pk.name)}</span>` : "";
+    }).join("");
+
+    let perkPickerHtml = "";
+    if (c.unspentPerks > 0) {
+      const choices = MILESTONE_PERKS.filter((p) => !(c.perks || []).includes(p.id));
+      perkPickerHtml = `
+        <div class="xp-perk-picker">
+          <div style="font-size:13px;font-weight:700;color:#fde68a;margin-bottom:6px;">✨ Milestone Perk Available — Choose 1:</div>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;">
+            ${choices.map((p) => `<button type="button" class="mini-btn" style="border-color:#eab308;color:#fef08a;" data-pick-perk="${p.id}" title="${esc(p.desc)}">★ ${esc(p.name)} — ${esc(p.desc)}</button>`).join("")}
+          </div>
+        </div>`;
+    }
+
+    progEl.innerHTML = `
+      <div class="xp-sheet-bar">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:5px;">
+          <strong style="color:#fde68a;font-size:14px;">Level ${xpInfo.level}${xpInfo.isMax ? " (MAX)" : ""}</strong>
+          <span style="color:#cbd5e1;font-size:13px;">${xpInfo.xp.toLocaleString()} / ${xpInfo.nextFloor.toLocaleString()} XP</span>
+        </div>
+        <div class="xp-track"><div class="xp-fill" style="width:${xpInfo.pct.toFixed(1)}%"></div></div>
+        ${c.unspentStatPoints > 0 ? `<div style="margin-top:6px;font-size:13px;color:#86efac;font-weight:700;">✨ ${c.unspentStatPoints} Attribute Point${c.unspentStatPoints > 1 ? "s" : ""} available — click +1 on any attribute below!</div>` : ""}
+        ${perkPills ? `<div style="margin-top:6px;display:flex;flex-wrap:wrap;gap:5px;">${perkPills}</div>` : ""}
+        ${perkPickerHtml}
+      </div>`;
+  }
+
+  const statsEl = $("modal-stats");
+  if (statsEl) {
+    statsEl.innerHTML = ABILITIES.map((ab) => {
+      const eff = getEffectiveStat(ab);
+      const bonus = eff - (c.stats[ab] ?? 10);
+      const bTag = bonus ? ` (${bonus > 0 ? "+" : ""}${bonus})` : "";
+      const plusBtn = c.unspentStatPoints > 0
+        ? `<button type="button" class="stat-plus-btn" data-spend-stat="${ab}" title="Spend 1 point on ${ab}">+1</button>`
+        : "";
+      return `<div class="stat-card"><div class="k">${ab}</div><div class="v">${eff}<span style="font-size:0.78rem;color:#86efac;">${bTag}</span></div><div class="m">${fmtMod(getMod(eff))}</div>${plusBtn}</div>`;
+    }).join("");
+  }
+
+  const skillsEl = $("profile-skills-box");
+  if (skillsEl) {
+    const wandLine = (wandOn || ws.xp > 0)
+      ? `<div class="profile-skill-card">
+          <div class="profile-skill-title">🪄 Wand Mastery</div>
+          <div class="profile-skill-val">${ws.learned.length}/${SPELL_DEFS.length} Spells Learned · ${ws.xp.toLocaleString()} XP${ws.unlocksAvailable > 0 ? ` <span style="color:#fde047;">(${ws.unlocksAvailable} new unlock ready in Loadout!)</span>` : ""}</div>
+        </div>`
+      : "";
+    skillsEl.innerHTML = `
+      <div class="profile-skill-card">
+        <div class="profile-skill-title">🔓 Lockpicking</div>
+        <div class="profile-skill-val">Rank ${lock.rank} (${esc(lock.title)}) · +${lock.rank * 2} Bonus</div>
+      </div>
+      <div class="profile-skill-card">
+        <div class="profile-skill-title">🤝 Party Capacity</div>
+        <div class="profile-skill-val">${(c.companions || []).length} / ${getMaxCompanions()} Companions (scales with level, max 3)</div>
+      </div>
+      ${wandLine}`;
+  }
+}
+
 function renderLoadoutModal() {
   /* normalize duplicate healing names */
   if (store.character?.slots?.backpack && typeof parseStackItem === "function" && typeof formatStackItem === "function") {
@@ -1127,67 +1284,6 @@ function renderLoadoutModal() {
   }
   const c = store.character;
   if (!c) return;
-
-  ensureProgressionFields(c);
-  const xpInfo = getXpProgress(c);
-
-  let progEl = $("modal-xp-box");
-  const statsEl = $("modal-stats");
-  if (statsEl && !progEl) {
-    progEl = document.createElement("div");
-    progEl.id = "modal-xp-box";
-    statsEl.parentElement.insertBefore(progEl, statsEl);
-  }
-  if (progEl) {
-    const perkPills = (c.perks || []).map((pid) => {
-      const pk = MILESTONE_PERKS.find((x) => x.id === pid);
-      return pk ? `<span class="xp-perk-pill" title="${esc(pk.desc)}">★ ${esc(pk.name)}</span>` : "";
-    }).join("");
-
-    let perkPickerHtml = "";
-    if (c.unspentPerks > 0) {
-      const choices = MILESTONE_PERKS.filter((p) => !(c.perks || []).includes(p.id));
-      perkPickerHtml = `
-        <div class="xp-perk-picker">
-          <div style="font-size:12px;font-weight:700;color:#fde68a;margin-bottom:5px;">✨ Milestone Perk Available — Choose 1:</div>
-          <div style="display:flex;flex-wrap:wrap;gap:6px;">
-            ${choices.map((p) => `<button type="button" class="mini-btn" style="border-color:#eab308;color:#fef08a;" data-pick-perk="${p.id}" title="${esc(p.desc)}">★ ${esc(p.name)} — ${esc(p.desc)}</button>`).join("")}
-          </div>
-        </div>`;
-    }
-
-    progEl.innerHTML = `
-      <div class="xp-sheet-bar">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;">
-          <strong style="color:#fde68a;font-size:13px;">Level ${xpInfo.level}${xpInfo.isMax ? " (MAX)" : ""}</strong>
-          <span style="color:#cbd5e1;font-size:12px;">${xpInfo.xp.toLocaleString()} / ${xpInfo.nextFloor.toLocaleString()} XP</span>
-        </div>
-        <div class="xp-track"><div class="xp-fill" style="width:${xpInfo.pct.toFixed(1)}%"></div></div>
-        ${c.unspentStatPoints > 0 ? `<div style="margin-top:6px;font-size:12px;color:#86efac;font-weight:700;">✨ ${c.unspentStatPoints} Attribute Point${c.unspentStatPoints > 1 ? "s" : ""} available — click + on any stat below!</div>` : ""}
-        ${perkPills ? `<div style="margin-top:6px;display:flex;flex-wrap:wrap;gap:5px;">${perkPills}</div>` : ""}
-        ${perkPickerHtml}
-      </div>`;
-  }
-
-  if (statsEl) {
-    statsEl.innerHTML = ABILITIES.map((ab) => {
-      const eff = getEffectiveStat(ab);
-      const bonus = eff - (c.stats[ab] ?? 10);
-      const bTag = bonus ? ` (${bonus > 0 ? "+" : ""}${bonus})` : "";
-      const plusBtn = c.unspentStatPoints > 0
-        ? `<button type="button" class="stat-plus-btn" data-spend-stat="${ab}" title="Spend 1 point on ${ab}">+1</button>`
-        : "";
-      return `<div class="stat-card"><div class="k">${ab}</div><div class="v">${eff}<span style="font-size:0.72rem;color:#86efac;">${bTag}</span></div><div class="m">${fmtMod(getMod(eff))}</div>${plusBtn}</div>`;
-    }).join("");
-
-    let alignEl = $("modal-align-box");
-    if (!alignEl) {
-      alignEl = document.createElement("div");
-      alignEl.id = "modal-align-box";
-      statsEl.parentElement.insertBefore(alignEl, statsEl.nextSibling);
-    }
-    if (alignEl) alignEl.remove();
-  }
 
   const sl = c.slots;
 
@@ -1286,7 +1382,68 @@ function renderLoadoutModal() {
 
   const slotsEl = $("modal-slots");
   if (slotsEl) {
+    const spellbookHtml = (() => {
+      const wandOn = hasWandEquipped(c);
+      const ws = getWandSkillInfo(c);
+      if (!wandOn && ws.xp === 0) return "";
+      const lockedInCombat = Boolean(combat.active);
+      const prepHtml = [0, 1, 2, 3].map((slotIdx) => {
+        const sid = ws.prepared[slotIdx] || "";
+        const sp = sid ? SPELL_BY_ID[sid] : null;
+        const opts = [`<option value="">— Empty Slot —</option>`].concat(
+          ws.learned.map((id) => {
+            const d = SPELL_BY_ID[id];
+            return `<option value="${id}" ${id === sid ? "selected" : ""}>${d.icon} ${esc(d.name)}</option>`;
+          })
+        ).join("");
+        return `
+          <div class="lo-prep-slot${sp ? "" : " empty"}">
+            <div class="lo-prep-key">
+              <span>Slot ${slotIdx + 1} · Key ${slotIdx + 1}</span>
+              ${sp && sp.concentration ? `<span style="color:#fbbf24;">2r Conc</span>` : ""}
+            </div>
+            <select class="lo-prep-select" data-spell-prep-slot="${slotIdx}" ${lockedInCombat ? "disabled" : ""}>${opts}</select>
+            <div class="lo-prep-desc">${sp ? esc(sp.desc) : "Choose a learned spell before battle."}</div>
+          </div>`;
+      }).join("");
+
+      const unlearned = SPELL_DEFS.filter((d) => !ws.learned.includes(d.id));
+      const learnHtml = ws.unlocksAvailable > 0 && unlearned.length
+        ? `<div style="margin-top:4px;">
+            <div class="lo-sec-title" style="color:#fde68a;margin-bottom:5px;">✨ ${ws.unlocksAvailable} New Spell Unlock${ws.unlocksAvailable === 1 ? "" : "s"} Ready — Choose a Spell to Learn</div>
+            <div class="lo-learn-grid">
+              ${unlearned.map((d) => `
+                <div class="lo-learn-card">
+                  <div style="min-width:0;">
+                    <div style="font-size:12.5px;font-weight:700;color:#fef08a;">${d.icon} ${esc(d.name)}${d.concentration ? ' <span style="font-size:10px;color:#fbbf24;">(2r Conc)</span>' : ""}</div>
+                    <div style="font-size:11px;color:#cbd5e1;line-height:1.3;">${esc(d.desc)}</div>
+                  </div>
+                  <button type="button" class="mini-btn" style="border-color:#facc15;color:#fef08a;flex-shrink:0;" data-spell-learn="${d.id}">Learn</button>
+                </div>`).join("")}
+            </div>
+          </div>`
+        : "";
+
+      const xpLabel = ws.allLearned
+        ? `Wand Skill: ${ws.xp.toLocaleString()} XP (All ${SPELL_DEFS.length} Learned)`
+        : `Wand Skill: ${ws.xp.toLocaleString()} / ${ws.nextThreshold.toLocaleString()} XP (${WAND_XP_PER_SPELL - ws.xpIntoLevel} XP to next)`;
+
+      return `
+        <div class="lo-spellbook">
+          <div class="lo-sb-head">
+            <span class="lo-sec-title" style="color:#e9d5ff;">🪄 Prepared Spells ${wandOn ? "(Wand Equipped)" : "(Equip a Wand to Cast)"} ${lockedInCombat ? "· Locked in Combat" : ""}</span>
+            <div class="lo-sb-xp-wrap">
+              <span>${esc(xpLabel)}</span>
+              <span class="lo-sb-bar"><span style="width:${ws.pct.toFixed(0)}%;"></span></span>
+            </div>
+          </div>
+          <div class="lo-prep-grid">${prepHtml}</div>
+          ${learnHtml}
+        </div>`;
+    })();
+
     slotsEl.innerHTML = `
+      ${spellbookHtml}
       ${quickBarHtml}
       <div class="lo-columns">
         <div class="lo-col">
@@ -1311,66 +1468,7 @@ function renderLoadoutModal() {
           </div>
           <div class="lo-pack-grid">${packHtml}</div>
         </div>
-      </div>
-      ${(() => {
-        const wandOn = hasWandEquipped(c);
-        const ws = getWandSkillInfo(c);
-        if (!wandOn && ws.xp === 0) return "";
-        const lockedInCombat = Boolean(combat.active);
-        const prepHtml = [0, 1, 2, 3].map((slotIdx) => {
-          const sid = ws.prepared[slotIdx] || "";
-          const sp = sid ? SPELL_BY_ID[sid] : null;
-          const opts = [`<option value="">— Empty Slot —</option>`].concat(
-            ws.learned.map((id) => {
-              const d = SPELL_BY_ID[id];
-              return `<option value="${id}" ${id === sid ? "selected" : ""}>${d.icon} ${esc(d.name)}</option>`;
-            })
-          ).join("");
-          return `
-            <div class="lo-prep-slot${sp ? "" : " empty"}">
-              <div class="lo-prep-key">
-                <span>Slot ${slotIdx + 1} (Key ${slotIdx + 1})</span>
-                ${sp && sp.concentration ? `<span style="color:#fbbf24;">2r Conc</span>` : ""}
-              </div>
-              <select class="lo-prep-select" data-spell-prep-slot="${slotIdx}" ${lockedInCombat ? "disabled" : ""}>${opts}</select>
-              <div style="font-size:11px;color:#94a3b8;line-height:1.3;">${sp ? esc(sp.desc) : "Choose a learned spell before battle."}</div>
-            </div>`;
-        }).join("");
-
-        const unlearned = SPELL_DEFS.filter((d) => !ws.learned.includes(d.id));
-        const learnHtml = ws.unlocksAvailable > 0 && unlearned.length
-          ? `<div style="margin-top:4px;">
-              <div class="lo-sec-title" style="color:#fde68a;margin-bottom:5px;">✨ ${ws.unlocksAvailable} New Spell Unlock${ws.unlocksAvailable === 1 ? "" : "s"} Ready — Choose a Spell to Learn</div>
-              <div class="lo-learn-grid">
-                ${unlearned.map((d) => `
-                  <div class="lo-learn-card">
-                    <div style="min-width:0;">
-                      <div style="font-size:12.5px;font-weight:700;color:#fef08a;">${d.icon} ${esc(d.name)}${d.concentration ? ' <span style="font-size:10px;color:#fbbf24;">(2r Conc)</span>' : ""}</div>
-                      <div style="font-size:11px;color:#cbd5e1;line-height:1.3;">${esc(d.desc)}</div>
-                    </div>
-                    <button type="button" class="mini-btn" style="border-color:#facc15;color:#fef08a;flex-shrink:0;" data-spell-learn="${d.id}">Learn</button>
-                  </div>`).join("")}
-              </div>
-            </div>`
-          : "";
-
-        const xpLabel = ws.allLearned
-          ? `Wand Skill: ${ws.xp.toLocaleString()} XP (All ${SPELL_DEFS.length} Spells Learned)`
-          : `Wand Skill: ${ws.xp.toLocaleString()} / ${ws.nextThreshold.toLocaleString()} XP (${WAND_XP_PER_SPELL - ws.xpIntoLevel} XP to next spell)`;
-
-        return `
-          <div class="lo-spellbook">
-            <div class="lo-sb-head">
-              <span class="lo-sec-title" style="color:#e9d5ff;">🪄 Wand Spellbook ${wandOn ? "(Equipped)" : "(Equip a Wand to Cast)"} ${lockedInCombat ? "· Locked in Combat" : ""}</span>
-              <div class="lo-sb-xp-wrap">
-                <span>${esc(xpLabel)}</span>
-                <span class="lo-sb-bar"><span style="width:${ws.pct.toFixed(0)}%;"></span></span>
-              </div>
-            </div>
-            <div class="lo-prep-grid">${prepHtml}</div>
-            ${learnHtml}
-          </div>`;
-      })()}`;
+      </div>`;
   }
 }
 
@@ -1455,7 +1553,13 @@ function renderPartyModal() {
         </div>`);
     }
   }
+  const stallGate = store.chapterGate;
+  const stallMeta = getStoryStallMeta(stallGate);
+  const stallBanner = (stallMeta.tier >= 1 && c.companions.length > 0 && stallGate)
+    ? `<div style="margin-bottom:0.6rem;padding:0.48rem 0.7rem;border-radius:8px;border:1px solid ${stallMeta.color};background:rgba(24,18,12,0.88);color:${stallMeta.color};font-size:0.84rem;font-weight:700;">⏳ Story Momentum: ${esc(stallMeta.label)} (${stallMeta.steps} steps without Chapter ${esc(String(stallGate.chapter || 1))} progress) — advance "${esc(stallGate.title || "Main Quest")}" to restore companion loyalty.</div>`
+    : "";
   body.innerHTML = `
+    ${stallBanner}
     <div class="panel-head" style="color:#93c5fd;">
       <span>Active Party (${c.companions.length}/${getMaxCompanions()})</span>
       <span class="shop-desc">Earn XP, gear & loyalty together</span>
@@ -1479,6 +1583,7 @@ function syncUI() {
   syncHUD();
   renderDrawer();
   if ($("loadout-modal") && !$("loadout-modal").classList.contains("hidden")) renderLoadoutModal();
+  if ($("profile-modal") && !$("profile-modal").classList.contains("hidden")) renderProfileModal();
   if ($("party-modal") && !$("party-modal").classList.contains("hidden")) renderPartyModal();
 }
 
@@ -1521,6 +1626,7 @@ function stepOverworldTo(hit) {
   if (d !== 1) return;
 
   store.encounterLocked = false;
+  store._drawerHistoryStart = Array.isArray(store.history) ? store.history.length : 0;
 
   const info = getOverworldHexInfo(hit.q, hit.r);
   if (info?.impassable) { flashNotice(`⛰️ ${info.name || "Impassable Crags"} block the way — find a pass or follow the road.`, 2400); return; }
@@ -1728,11 +1834,21 @@ function stepOverworldTo(hit) {
     syncUI();
   }
 
-  // Tick companion upkeep & random overworld departures
+  // Tick companion upkeep, story momentum restlessness & departures
   const compTick = tickCompanionOverworld();
   if (compTick.departed.length > 0) {
     flashNotice(compTick.departed[0], 3200);
     setTicker(compTick.departed.join(" · "));
+    syncUI();
+  } else if (compTick.restlessName && store.pendingLeave) {
+    store._drawerHistoryStart = Array.isArray(store.history) ? store.history.length : 0;
+    flashNotice(`👋 ${compTick.restlessName} is losing interest in staying — convince them or advance the story!`, 4200);
+    setTicker(`👋 ${compTick.restlessName} is ready to leave — check the prompt below.`);
+    setDrawerOpen(true);
+    syncUI();
+  } else if (compTick.warning) {
+    flashNotice(compTick.warning, 4200);
+    setTicker(compTick.warning);
     syncUI();
   }
 
@@ -1742,19 +1858,17 @@ function stepOverworldTo(hit) {
     cancelOverworldAutoWalk();
   }
   const __onBoat = store.character?.transport?.mode === "boat";
-  const engagedRoaming = __onBoat
-    ? null
-    : (roamTick.caughtBy || (store.character?.transport?.mode !== "horse" ? getRoamingEnemyAt(hit.q, hit.r) : null));
-  if (__onBoat && (roamTick.caughtBy || getRoamingEnemyAt(hit.q, hit.r))) {
-    const chaser = roamTick.caughtBy || getRoamingEnemyAt(hit.q, hit.r);
-    flashNotice(`⛵ Your boat glides past ${chaser?.name || "shore raiders"} — no ambush.`, 2200);
-    setTicker(`⛵ Outpaced ${chaser?.name || "shore raiders"} on the water.`);
+  const candRoaming = roamTick.caughtBy || (store.character?.transport?.mode !== "horse" ? getRoamingEnemyAt(hit.q, hit.r) : null);
+  const engagedRoaming = (__onBoat && candRoaming && !candRoaming.aquatic) ? null : candRoaming;
+  if (__onBoat && candRoaming && !candRoaming.aquatic) {
+    flashNotice(`⛵ Your boat glides past ${candRoaming?.name || "shore raiders"} — no ambush.`, 2200);
+    setTicker(`⛵ Outpaced ${candRoaming?.name || "shore raiders"} on the water.`);
   } else if (engagedRoaming) {
     const chaser = engagedRoaming;
     store.activeMapEnemy = { scope: "overworld", enemyId: chaser.id };
     saveState();
-    setTicker(`⚔️ ${chaser.name} caught up to you!`);
-    startOverworldBattleWithFade(chaser.enemies, [], { surprise: false, ambushed: true }, hooks);
+    setTicker(chaser.aquatic ? `🌊 ${chaser.name} surges up beneath your hull!` : `⚔️ ${chaser.name} caught up to you!`);
+    startOverworldBattleWithFade(chaser.enemies, [], { surprise: false, ambushed: !chaser.aquatic }, hooks);
     return;
   }
   if (roamTick.alerts.length) {
@@ -1978,32 +2092,84 @@ canvas.addEventListener("click", async (e) => {
       setTicker("✨ Concentrating — your turn is locked until the spell finishes.");
       return;
     }
+    const enAtClick = combat.enemies.find((u) => u.hp > 0 && !u.escaped && u.x === x && u.y === y);
+    const allyAtClick = combat.allies.some((a) => a.hp > 0 && !a.escaped && a.x === x && a.y === y);
+    const isSelfClick = Boolean(viewState.player && x === viewState.player.x && y === viewState.player.y);
+    const clickDist = viewState.player ? distDet(viewState.player, { x, y }) : 99;
+    const clickBlocked = isBlocked(x, y) || isHexWallBlocked(x, y);
     if (combat.armedSpell) {
+      if (shouldCombatClickMoveInsteadOfCast(combat.armedSpell, {
+        dist: clickDist,
+        blocked: clickBlocked,
+        hasEnemy: Boolean(enAtClick),
+        hasAlly: allyAtClick,
+        isSelf: isSelfClick
+      })) {
+        await stepCombatTo(x, y);
+        return;
+      }
       await castPlayerSpell(combat.armedSpell, x, y, hooks);
       syncUI();
       return;
     }
-    const en = combat.enemies.find((u) => u.hp > 0 && !u.escaped && u.x === x && u.y === y);
-    if (en) { await attackEnemyAt(en, hooks); return; }
-    if (distDet(viewState.player, { x, y }) !== 1 || isBlocked(x, y) || isHexWallBlocked(x, y)) return;
-    if (combat.allies.some((a) => a.hp > 0 && !a.escaped && a.x === x && a.y === y)) return;
-
-    viewState.player = { x, y };
-    if (await applyHexHazardOnEnter(null, x, y, true, null, hooks)) return;
-    revealDetailAroundPlayer();
-    updateCameraTarget(false);
-    if (x === viewState.escapeHex.x && y === viewState.escapeHex.y) { await attemptCombatEscape(hooks); return; }
-    if (!combat.movedThisTurn) {
-      combat.movedThisTurn = true;
-      combat.pendingNote = "Moved";
-      setTicker("Moved — Attack, Dash, Brace, Heal, or End Turn.");
-      syncUI();
-    } else {
-      const wasSurp = combat.surprise; combat.surprise = false;
-      runNonPlayerTurns("Dashed", wasSurp, hooks);
+    const en = enAtClick;
+    if (en) {
+      if (hasWandEquipped(store.character)) {
+        const defRes = resolveDefaultSpellForEnemyClick(store.character);
+        if (defRes.spellId) {
+          await castPlayerSpell(defRes.spellId, x, y, hooks);
+          syncUI();
+          return;
+        }
+        if (defRes.blockedReason) {
+          setTicker(defRes.blockedReason);
+          return;
+        }
+      }
+      await attackEnemyAt(en, hooks);
+      return;
     }
+    if (hasWandEquipped(store.character)) {
+      const defSid = getDefaultPreparedSpellId(store.character);
+      const defSp = defSid ? SPELL_BY_ID[defSid] : null;
+      if (defSp && defSp.target === "ally") {
+        if (isSelfClick || allyAtClick) {
+          await castPlayerSpell(defSid, x, y, hooks);
+          syncUI();
+          return;
+        }
+      }
+    }
+    await stepCombatTo(x, y);
   }
 });
+
+async function stepCombatTo(x, y) {
+  if (!combat.active || combat.turnBusy || !combat.surpriseChecked || combat.pendingRevival || !viewState.player) return false;
+  if (combat.concentration && combat.concentration.roundsLeft > 0) {
+    setTicker("✨ Concentrating — your turn is locked until the spell finishes.");
+    return false;
+  }
+  if (distDet(viewState.player, { x, y }) !== 1 || isBlocked(x, y) || isHexWallBlocked(x, y)) return false;
+  if (combat.enemies.some((u) => u.hp > 0 && !u.escaped && u.x === x && u.y === y)) return false;
+  if (combat.allies.some((a) => a.hp > 0 && !a.escaped && a.x === x && a.y === y)) return false;
+
+  viewState.player = { x, y };
+  if (await applyHexHazardOnEnter(null, x, y, true, null, hooks)) return true;
+  revealDetailAroundPlayer();
+  updateCameraTarget(false);
+  if (x === viewState.escapeHex.x && y === viewState.escapeHex.y) { await attemptCombatEscape(hooks); return true; }
+  if (!combat.movedThisTurn) {
+    combat.movedThisTurn = true;
+    combat.pendingNote = "Moved";
+    setTicker("Moved — Attack, Dash, Brace, Heal, or End Turn.");
+    syncUI();
+  } else {
+    const wasSurp = combat.surprise; combat.surprise = false;
+    runNonPlayerTurns("Dashed", wasSurp, hooks);
+  }
+  return true;
+}
 
 // Shared explore-mode step & bump-to-interact handler (used by both mouse click and QEA/ZDC keys)
 let _detailStepBusy = false;
@@ -2186,7 +2352,18 @@ async function handleExploreDetailCell(x, y) {
           return;
         }
       }
-      store.activeInterlocutor = (poi.kind === "npc" || poi.kind === "building") ? { name: poi.name, kind: poi.kind, location: viewState.submapTitle, poiId: poi.id, x: poi.x, y: poi.y } : null;
+      const prevTalk = store.activeInterlocutor;
+      if (poi.kind === "npc" || poi.kind === "building") {
+        if (!prevTalk || prevTalk.poiId !== poi.id || prevTalk.name !== poi.name) {
+          store._drawerHistoryStart = Array.isArray(store.history) ? store.history.length : 0;
+          if (store.pendingCompanion && store.pendingCompanion.poiId && store.pendingCompanion.poiId !== poi.id) {
+            store.pendingCompanion = null;
+          }
+        }
+        store.activeInterlocutor = { name: poi.name, kind: poi.kind, location: viewState.submapTitle, poiId: poi.id, x: poi.x, y: poi.y };
+      } else {
+        store.activeInterlocutor = null;
+      }
       if (poi.kind === "noticeboard") { openNoticeboardModal(); return; }
       if (poi.visitingCaravan && poi.caravanSeed) syncCaravanStock(poi.caravanSeed);
       const isShopTarget = poi.kind === "building" || (poi.kind === "npc" && poi.role === "merchant");
@@ -2309,6 +2486,7 @@ function detailHexStepForKey(key, pos) {
 
 // Unified global Escape & hotkey manager (replaces scattered window/document keydown listeners)
 const KEY_AXIAL = { q: [0, -1], e: [1, -1], a: [-1, 0], d: [1, 0], z: [-1, 1], c: [0, 1] };
+const wasdAltState = { northNext: 0, southNext: 0 };
 
 function handleGlobalEscape() {
   // 1. Context menus (hide any open menu first)
@@ -2359,7 +2537,7 @@ function handleGlobalEscape() {
     return;
   }
   let closedSimpleOverlay = false;
-  for (const id of ["loadout-modal", "party-modal", "leads-pop", "menu-pop"]) {
+  for (const id of ["loadout-modal", "profile-modal", "party-modal", "settings-modal", "leads-pop", "menu-pop"]) {
     const el = document.getElementById(id);
     if (el && !el.classList.contains("hidden")) {
       el.classList.add("hidden");
@@ -2449,9 +2627,37 @@ window.addEventListener("keydown", (ev) => {
     return;
   }
 
-  const key = ev.key.toLowerCase();
+  const scheme = getSettings().moveScheme;
+  const canUseMoveKey = (hexKey) => {
+    const d = KEY_AXIAL[hexKey];
+    if (!d || !store.character) return false;
+    if (viewState.mode === "overworld") {
+      const pos = store.atlasState.playerPos || { q: 0, r: 0 };
+      const nr = pos.r + d[1];
+      if (isArcticBorder(nr)) return false;
+      const nq = wrapQ(pos.q + d[0]);
+      return Boolean(canEnterHex(nq, nr).ok);
+    }
+    if (viewState.mode === "explore" && viewState.player) {
+      const cell = detailHexStepForKey(hexKey, viewState.player);
+      if (!cell) return false;
+      if (!isBlocked(cell.x, cell.y)) return true;
+      return (viewState.pois || []).some((p) => p && p.x === cell.x && p.y === cell.y);
+    }
+    if (viewState.mode === "combat" && viewState.player) {
+      const cell = detailHexStepForKey(hexKey, viewState.player);
+      if (!cell) return false;
+      if (isBlocked(cell.x, cell.y) || isHexWallBlocked(cell.x, cell.y)) return false;
+      if (combat.enemies.some((u) => u.hp > 0 && !u.escaped && u.x === cell.x && u.y === cell.y)) return false;
+      if (combat.allies.some((a) => a.hp > 0 && !a.escaped && a.x === cell.x && a.y === cell.y)) return false;
+      return true;
+    }
+    return false;
+  };
+  const key = resolveMovementKey(ev.key, scheme, wasdAltState, canUseMoveKey);
+  if (!key || !store.character) return;
   const delta = KEY_AXIAL[key];
-  if (!delta || !store.character) return;
+  if (!delta) return;
   if (viewState.autoWalkActive) {
     ev.preventDefault();
     cancelOverworldAutoWalk("Auto-walk cancelled.");
@@ -2465,6 +2671,9 @@ window.addEventListener("keydown", (ev) => {
   } else if (viewState.mode === "explore" && viewState.player) {
     const nextCell = detailHexStepForKey(key, viewState.player);
     if (nextCell) void handleExploreDetailCell(nextCell.x, nextCell.y);
+  } else if (viewState.mode === "combat" && combat.active && !combat.turnBusy && combat.surpriseChecked && !combat.pendingRevival && viewState.player) {
+    const nextCell = detailHexStepForKey(key, viewState.player);
+    if (nextCell) void stepCombatTo(nextCell.x, nextCell.y);
   }
 });
 
@@ -2475,6 +2684,7 @@ document.addEventListener("click", async (ev) => {
   const t = ev.target;
 
   // Combat banner buttons
+  if (t.closest("[data-combat-revival-roll]")) { await resolvePendingRevivalRoll(); return; }
   if (t.closest("[data-combat-surprise]")) { combat.turnBusy = false; await runSurpriseRoll(hooks); return; }
   if (t.closest("[data-combat-surprise-skip]")) { combat.turnBusy = false; combat.surpriseChecked = true; combat.surprise = false; setTicker("Standard combat started."); syncUI(); return; }
   if (t.closest("[data-combat-escape]")) { await attemptCombatEscape(hooks); return; }
@@ -2667,9 +2877,9 @@ document.addEventListener("click", async (ev) => {
     }
     clearActiveInterlocutor();
     store.pendingCompanion = null;
-    saveState(); syncUI(); return;
+    saveState(); syncUI(); closeDrawerIfEmpty(); return;
   }
-  if (t.closest("[data-comp-decline]")) { store.pendingCompanion = null; syncUI(); return; }
+  if (t.closest("[data-comp-decline]")) { store.pendingCompanion = null; syncUI(); closeDrawerIfEmpty(); return; }
   if (t.closest("[data-comp-convince]")) {
     const pl = store.pendingLeave;
     if (pl && store.character && Array.isArray(store.character.companions)) {
@@ -2689,17 +2899,22 @@ document.addEventListener("click", async (ev) => {
           store.character.companions[idx].stepsWithParty = 0;
           adjustCompanionLoyalty(store.character.companions[idx], 12);
         }
+        if (pl.storyStall && store.chapterGate) {
+          store.chapterGate.stallSteps = Math.max(0, (Number(store.chapterGate.stallSteps) || 0) - 8);
+          store.chapterGate.stallWarnStage = getStoryStallMeta(store.chapterGate).tier;
+        }
         store.fallenNotice = "";
         if (typeof setTicker === "function") setTicker(`🤝 ${pl.name} stays with the party! (${rollLine})`);
         if (typeof flashNotice === "function") flashNotice(`🤝 ${pl.name} stays! (${rollLine})`, 4500);
       } else {
         if (idx >= 0) store.character.companions.splice(idx, 1);
-        store.fallenNotice = `👋 ${pl.name} ${pl.reason} (${rollLine})`;
+        store.fallenNotice = "";
         if (typeof setTicker === "function") setTicker(`👋 ${pl.name} left the party. (${rollLine})`);
         if (typeof flashNotice === "function") flashNotice(`👋 ${pl.name} left the party! (${rollLine})`, 4500);
       }
       saveState();
       syncUI();
+      closeDrawerIfEmpty();
       showCompanionSaveOutcomeModal({
         passed,
         title: passed ? `${pl.name} Agrees to Stay!` : `${pl.name} Departs`,
@@ -2717,14 +2932,17 @@ document.addEventListener("click", async (ev) => {
     if (pl && store.character && Array.isArray(store.character.companions)) {
       const idx = store.character.companions.findIndex((c) => c && c.name === pl.name);
       if (idx >= 0) store.character.companions.splice(idx, 1);
-      store.fallenNotice = `👋 ${pl.name} ${pl.reason}`;
+      store.fallenNotice = "";
       store.pendingLeave = null;
+      if (typeof setTicker === "function") setTicker(`👋 ${pl.name} left the party.`);
+      if (typeof flashNotice === "function") flashNotice(`👋 ${pl.name} ${pl.reason}`, 4000);
       saveState();
       syncUI();
+      closeDrawerIfEmpty();
     }
     return;
   }
-  if (t.closest("[data-comp-clear-fallen]")) { store.fallenNotice = ""; syncUI(); return; }
+  if (t.closest("[data-comp-clear-fallen]")) { store.fallenNotice = ""; syncUI(); closeDrawerIfEmpty(); return; }
   const combatHealCompBtn = t.closest("[data-combat-comp-heal]");
   if (combatHealCompBtn) {
     const targetName = String(combatHealCompBtn.dataset.combatCompHeal || "").toLowerCase();
@@ -2748,22 +2966,36 @@ document.addEventListener("click", async (ev) => {
     const i = Number(reviveBtn.dataset.compRevive);
     const comp = store.character?.companions?.[i];
     if (comp && comp.pendingRevival) {
+      if (combat.active && combat.pendingRevival && String(combat.pendingRevival.name || "").toLowerCase() === String(comp.name || "").toLowerCase()) {
+        await resolvePendingRevivalRoll();
+        return;
+      }
+      reviveBtn.disabled = true;
       const d20 = Math.floor(Math.random() * 20) + 1;
+      await animateOverlayD20(d20, "REVIVAL", 0, d20, 12);
+      let msg = "";
+      let kind = "info";
       if (d20 === 20) {
         comp.hp = Math.max(1, Math.round(comp.maxHp * 0.5));
         comp.pendingRevival = false;
         if (typeof playHealChime === "function") playHealChime();
-        store.fallenNotice = `🎲 ${comp.name} rolled a Nat 20! Revived at ${comp.hp}/${comp.maxHp} HP.`;
+        msg = `🎲 ${comp.name} rolled a Nat 20! Revived at ${comp.hp}/${comp.maxHp} HP.`;
+        kind = "heal";
       } else if (d20 >= 12) {
         comp.hp = 1;
         comp.pendingRevival = false;
         if (typeof playHealChime === "function") playHealChime();
-        store.fallenNotice = `🎲 ${comp.name} rolled ${d20} vs DC 12 — stabilized at 1 HP!`;
+        msg = `🎲 ${comp.name} rolled ${d20} vs DC 12 — stabilized at 1 HP!`;
+        kind = "heal";
       } else {
         const lostName = comp.name;
         store.character.companions.splice(i, 1);
-        store.fallenNotice = `💀 ${lostName} rolled ${d20} vs DC 12 and was lost forever.`;
+        msg = `💀 ${lostName} rolled ${d20} vs DC 12 and was lost forever.`;
+        kind = "dmg";
       }
+      store.fallenNotice = msg;
+      if ($("party-feedback")) $("party-feedback").textContent = msg;
+      flashNotice(msg, 3600);
       saveState();
       syncUI();
     }
@@ -3227,9 +3459,151 @@ $("btn-leads-close").onclick = () => $("leads-pop").classList.add("hidden");
 $("btn-drawer").onclick = () => setDrawerOpen(!drawerOpen);
 $("btn-tuck").onclick = () => setDrawerOpen(false);
 $("btn-menu").onclick = (e) => { e.stopPropagation(); $("menu-pop").classList.toggle("hidden"); };
-$("btn-voice").onclick = () => { $("btn-voice").textContent = `DM Voice: ${toggleVoice() ? "ON" : "OFF"}`; };
+$("btn-voice").onclick = () => {
+  $("btn-voice").textContent = `DM Voice: ${toggleVoice() ? "ON" : "OFF"}`;
+  applySettingsToDOM();
+};
 $("btn-repeat").onclick = () => { repeatDMVoice(); };
 $("btn-revive").onclick = () => { $("menu-pop").classList.add("hidden"); triggerRevive(); };
+
+function applySettingsToDOM(settings = getSettings()) {
+  if (typeof document === "undefined") return;
+  const scale = Number(settings.textScale) || 1;
+  const pct = Math.round(scale * 100);
+  document.documentElement.style.setProperty("--ew-text-scale", String(scale));
+
+  const keysPill = $("hud-keys-pill");
+  if (keysPill) {
+    if (settings.moveScheme === "wasd") {
+      keysPill.textContent = "WASD";
+      keysPill.title = "Move: W(N zig-zag NW↔NE) S(S zig-zag SW↔SE) A(W) D(E) · Tab: Story";
+    } else {
+      keysPill.textContent = "QEA/ZDC";
+      keysPill.title = "Move: Q(NW) E(NE) A(W) D(E) Z(SW) C(SE) · Tab: Story";
+    }
+  }
+
+  const scaleSlider = $("settings-text-scale");
+  if (scaleSlider) scaleSlider.value = String(pct);
+  const scaleVal = $("settings-text-scale-val");
+  if (scaleVal) scaleVal.textContent = `${pct}%`;
+  document.querySelectorAll("[data-text-scale]").forEach((btn) => {
+    const v = Math.round((Number(btn.dataset.textScale) || 1) * 100);
+    btn.classList.toggle("active", Math.abs(v - pct) <= 2);
+  });
+
+  const musicPct = Math.round(getMusicVolume() * 100);
+  const musicMuted = isMusicMuted();
+  const sMusicVol = $("settings-music-vol");
+  if (sMusicVol) {
+    sMusicVol.value = String(musicPct);
+    sMusicVol.style.opacity = musicMuted ? "0.45" : "1";
+  }
+  const sMusicVal = $("settings-music-vol-val");
+  if (sMusicVal) sMusicVal.textContent = musicMuted ? "Muted" : `${musicPct}%`;
+  const sMusicMute = $("settings-music-mute");
+  if (sMusicMute) sMusicMute.textContent = musicMuted ? "🔇 Music: OFF" : "🎵 Music: ON";
+  const hudMusicVol = $("music-vol");
+  if (hudMusicVol) {
+    hudMusicVol.value = String(musicPct);
+    hudMusicVol.style.opacity = musicMuted ? "0.45" : "1";
+  }
+  const hudMusicBtn = $("btn-music");
+  if (hudMusicBtn) hudMusicBtn.textContent = `🎵 Music: ${musicMuted ? "OFF" : "ON"}`;
+
+  const sfxPct = Math.round(getSfxVolume() * 100);
+  const sfxMuted = isSfxMuted();
+  const sSfxVol = $("settings-sfx-vol");
+  if (sSfxVol) {
+    sSfxVol.value = String(sfxPct);
+    sSfxVol.style.opacity = sfxMuted ? "0.45" : "1";
+  }
+  const sSfxVal = $("settings-sfx-vol-val");
+  if (sSfxVal) sSfxVal.textContent = sfxMuted ? "Muted" : `${sfxPct}%`;
+  const sSfxMute = $("settings-sfx-mute");
+  if (sSfxMute) sSfxMute.textContent = sfxMuted ? "🔇 SFX: OFF" : "🔊 SFX: ON";
+
+  const vOn = !isVoiceMuted();
+  const sVoice = $("settings-voice-toggle");
+  if (sVoice) sVoice.textContent = `🗣️ DM / Alden Voice: ${vOn ? "ON" : "OFF"}`;
+  const hudVoice = $("btn-voice");
+  if (hudVoice) hudVoice.textContent = `DM Voice: ${vOn ? "ON" : "OFF"}`;
+
+  document.querySelectorAll("[data-move-scheme]").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.moveScheme === settings.moveScheme);
+  });
+}
+
+function openSettingsModal() {
+  $("menu-pop")?.classList.add("hidden");
+  applySettingsToDOM();
+  $("settings-modal")?.classList.remove("hidden");
+}
+
+function closeSettingsModal() {
+  $("settings-modal")?.classList.add("hidden");
+}
+
+$("btn-settings")?.addEventListener("click", openSettingsModal);
+$("btn-settings-hud")?.addEventListener("click", openSettingsModal);
+$("btn-close-settings")?.addEventListener("click", closeSettingsModal);
+$("btn-settings-done")?.addEventListener("click", closeSettingsModal);
+$("settings-modal")?.addEventListener("click", (ev) => {
+  if (ev.target === $("settings-modal")) closeSettingsModal();
+});
+$("settings-text-scale")?.addEventListener("input", (ev) => {
+  const next = saveSettings({ textScale: Number(ev.target.value) / 100 });
+  applySettingsToDOM(next);
+});
+document.querySelectorAll("[data-text-scale]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const next = saveSettings({ textScale: Number(btn.dataset.textScale) || 1 });
+    applySettingsToDOM(next);
+  });
+});
+$("settings-music-vol")?.addEventListener("input", (ev) => {
+  setMusicVolume(Number(ev.target.value) / 100);
+  applySettingsToDOM();
+});
+$("settings-music-mute")?.addEventListener("click", () => {
+  toggleMusic();
+  applySettingsToDOM();
+});
+$("settings-sfx-vol")?.addEventListener("input", (ev) => {
+  setSfxVolume(Number(ev.target.value) / 100);
+  applySettingsToDOM();
+});
+$("settings-sfx-mute")?.addEventListener("click", () => {
+  toggleSfx();
+  applySettingsToDOM();
+});
+$("settings-sfx-test")?.addEventListener("click", () => {
+  if (isSfxMuted()) { toggleSfx(); applySettingsToDOM(); }
+  playHealChime();
+});
+$("settings-voice-toggle")?.addEventListener("click", () => {
+  toggleVoice();
+  applySettingsToDOM();
+});
+document.querySelectorAll("[data-move-scheme]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const next = saveSettings({ moveScheme: btn.dataset.moveScheme === "wasd" ? "wasd" : "qea" });
+    wasdAltState.northNext = 0;
+    wasdAltState.southNext = 0;
+    applySettingsToDOM(next);
+  });
+});
+$("btn-settings-reset")?.addEventListener("click", () => {
+  const next = saveSettings({ textScale: 1.0, moveScheme: "qea" });
+  wasdAltState.northNext = 0;
+  wasdAltState.southNext = 0;
+  setMusicVolume(0.28);
+  setSfxVolume(0.85);
+  if (isMusicMuted()) toggleMusic();
+  if (isSfxMuted()) toggleSfx();
+  applySettingsToDOM(next);
+});
+applySettingsToDOM();
 $("btn-reset").onclick = () => {
   if (!confirm("Reset character and start a fresh Elderwild world?")) return;
   wipeSave();
@@ -3237,7 +3611,15 @@ $("btn-reset").onclick = () => {
 };
 
 // Combat stance buttons
-$("btn-stance-atk").onclick = () => setTicker("Click a gold hex to move or a red enemy to attack.");
+$("btn-stance-atk").onclick = () => {
+  combat.armedSpell = null;
+  const defSid = getDefaultPreparedSpellId(store.character);
+  const defSp = defSid ? SPELL_BY_ID[defSid] : null;
+  setTicker(defSp
+    ? `Click a gold hex to move or a red enemy to cast ${defSp.name}.`
+    : "Click a gold hex to move or a red enemy to attack.");
+  syncUI();
+};
 $("btn-stance-brace").onclick = async () => {
   if (!combat.active || !combat.surpriseChecked || combat.turnBusy) return;
   combat.turnBusy = true; combat.bracing = true; syncUI();
@@ -3355,10 +3737,30 @@ function showCreator() {
   rollCreatorStats();
 }
 
-function enterGame() {
+function enterGame({ freshStart = false } = {}) {
   $("creator-screen").classList.add("hidden");
   $("game-stage").classList.remove("hidden");
-  $("btn-voice").textContent = `DM Voice: ${store.voiceEnabled ? "ON" : "OFF"}`;
+  applySettingsToDOM();
+  const starterVillage = ensureStarterVillage();
+  if (freshStart) {
+    const startHex = pickStarterOverworldHex(starterVillage);
+    store.atlasState.playerPos = { q: startHex.q, r: startHex.r };
+    viewState.mode = "overworld";
+    viewState.inDetailMap = false;
+    revealOverworldAround(startHex.q, startHex.r, 2);
+    ensureOverworldRoamingEnemies();
+    updateCameraTarget(true);
+    saveState();
+    syncUI();
+    if (starterVillage) {
+      const d = axialDist(startHex, starterVillage);
+      const dir = compassBearing(startHex, starterVillage);
+      setTicker(`Aldervale lies beside you; ${starterVillage.name} sits ${fmtMiles(d)} ${dir} down the road. Explore the frontier or step into Aldervale!`);
+    } else {
+      setTicker("Aldervale lies beside you. Explore the frontier or step inside!");
+    }
+    return;
+  }
   const pos = store.atlasState.playerPos || { q: 0, r: 0 };
   revealOverworldAround(pos.q, pos.r, 2);
   ensureOverworldRoamingEnemies();
@@ -3388,9 +3790,8 @@ $("start-game-btn").onclick = () => {
     setCopper(getCopper() + kitMeta.bonusCopper);
     saveState();
   }
-  enterGame();
-  setDrawerOpen(true);
-  sendTurn("Begin the opening scene.", hooks);
+  enterGame({ freshStart: true });
+  setDrawerOpen(false);
 };
 
 
@@ -3408,6 +3809,34 @@ if ($("btn-close-loadout")) {
 if ($("loadout-modal")) {
   $("loadout-modal").onclick = (e) => {
     if (e.target === $("loadout-modal")) $("loadout-modal").classList.add("hidden");
+  };
+}
+const openProfileModal = () => {
+  $("menu-pop")?.classList.add("hidden");
+  $("loadout-modal")?.classList.add("hidden");
+  renderProfileModal();
+  $("profile-modal")?.classList.remove("hidden");
+};
+if ($("btn-profile")) $("btn-profile").onclick = openProfileModal;
+if ($("btn-open-profile-from-loadout")) $("btn-open-profile-from-loadout").onclick = openProfileModal;
+if ($("btn-open-loadout-from-profile")) {
+  $("btn-open-loadout-from-profile").onclick = () => {
+    $("profile-modal")?.classList.add("hidden");
+    if ($("slot-feedback")) $("slot-feedback").textContent = "";
+    renderLoadoutModal();
+    $("loadout-modal")?.classList.remove("hidden");
+  };
+}
+if ($("btn-close-profile")) {
+  $("btn-close-profile").onclick = () => $("profile-modal")?.classList.add("hidden");
+}
+if ($("profile-modal")) {
+  $("profile-modal").onclick = (e) => {
+    if (e.target === $("profile-modal")) $("profile-modal").classList.add("hidden");
+    if (e.target?.closest?.("[data-open-alignment-from-profile]")) {
+      $("profile-modal").classList.add("hidden");
+      openAlignmentModal();
+    }
   };
 }
 if ($("btn-party")) {
@@ -4765,6 +5194,7 @@ if (typeof window !== "undefined" && !window.__ewChapterGateBound) {
     }
     g.stage = "boss_active";
     g.status = "boss_active";
+    resetChapterStall(4);
 
     // Auto-pin the boss lair on the overworld compass via store.leads
     if (!Array.isArray(store.leads)) store.leads = [];
@@ -5252,6 +5682,13 @@ if (typeof window !== "undefined" && !window.__ewNpcContextMenuBound) {
     }
     // Routed to client-side pre-scripted recruitment (no LLM /api/dm call)
     if (typeof poi !== "undefined" && poi) {
+      const prevTalk = store.activeInterlocutor;
+      if (!prevTalk || prevTalk.poiId !== poi.id || prevTalk.name !== poi.name) {
+        store._drawerHistoryStart = Array.isArray(store.history) ? store.history.length : 0;
+        if (store.pendingCompanion && store.pendingCompanion.poiId && store.pendingCompanion.poiId !== poi.id) {
+          store.pendingCompanion = null;
+        }
+      }
       store.activeInterlocutor = { name: poi.name, kind: poi.kind || "npc", location: viewState.submapTitle, poiId: poi.id, x: poi.x, y: poi.y };
     }
     runLocalRecruitRoll((typeof poi !== "undefined" && poi?.name) ? poi.name : (store.activeInterlocutor?.name || "the traveler"));
@@ -5320,6 +5757,13 @@ if (typeof window !== "undefined" && !window.__ewNpcContextMenuBound) {
       const act = btn.dataset.npcAct;
       hideNpcMenu();
       if (act === "talk") {
+        const prevTalk = store.activeInterlocutor;
+        if (!prevTalk || prevTalk.poiId !== poi.id || prevTalk.name !== poi.name) {
+          store._drawerHistoryStart = Array.isArray(store.history) ? store.history.length : 0;
+          if (store.pendingCompanion && store.pendingCompanion.poiId && store.pendingCompanion.poiId !== poi.id) {
+            store.pendingCompanion = null;
+          }
+        }
         store.activeInterlocutor = { name: poi.name, kind: "npc", location: viewState.submapTitle, poiId: poi.id, x: poi.x, y: poi.y };
         setTicker(`Speaking with ${poi.name}...`);
         setDrawerOpen(true);
@@ -5964,8 +6408,10 @@ function pushLocalDmLine(msg) {
   if (latestEl) {
     latestEl.style.display = "";
     latestEl.classList.remove("hidden");
-    latestEl.innerHTML = `<div class="log-card dm">${esc(msg)}</div>`;
+    if (!latestEl.textContent.trim()) {
+      latestEl.innerHTML = `<div class="log-card dm">${esc(msg)}</div>`;
     }
+  }
   } catch (err) {
     console.error("[pushLocalDmLine]", err);
     if (typeof setDrawerOpen === "function") setDrawerOpen(true);
@@ -6081,6 +6527,7 @@ async function runLocalRecruitRoll(rawTarget) {
   store.inFlight = false;
   store.rollChoices = [];
   store.quickActions = [];
+  store._drawerHistoryStart = Array.isArray(store.history) ? store.history.length : 0;
 
   const mod = getMod(getEffectiveStat("CHA"));
   const d20 = Math.floor(Math.random() * 20) + 1;
@@ -6119,6 +6566,7 @@ async function runLocalRecruitRoll(rawTarget) {
         const s = typeof cur === "string" ? cur : String(cur?.text || cur?.content || "");
         if (/DM is thinking/i.test(s)) store.history.splice(i, 1);
       }
+      store.history.push(`Player: Ask ${target} to join your party.`);
       store.history.push(`DM: ${msg}`);
     }
     if (typeof setTicker === "function") setTicker(msg);
@@ -6440,13 +6888,13 @@ if (typeof window !== "undefined" && !window.__ewChapterQuestOfferInstalled) {
     wrap.id = "ew-chapter-quest-offer";
     wrap.style.cssText = "position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,0.72);display:flex;align-items:center;justify-content:center;padding:16px;";
     wrap.innerHTML = `
-      <div style="width:100%;max-width:460px;background:#111827;border:2px solid #eab308;border-radius:12px;padding:18px 20px;color:#f3f4f6;box-shadow:0 20px 50px rgba(0,0,0,0.7);font-family:inherit;">
-        <div style="font-size:11px;letter-spacing:0.08em;text-transform:uppercase;color:#fde047;font-weight:700;">
+      <div style="width:100%;max-width:520px;background:#111827;border:2px solid #eab308;border-radius:12px;padding:20px 22px;color:#f3f4f6;box-shadow:0 20px 50px rgba(0,0,0,0.7);font-family:inherit;">
+        <div style="font-size:13px;letter-spacing:0.08em;text-transform:uppercase;color:#fde047;font-weight:700;">
           Chapter ${g.chapter} Main Quest · ${_qEsc(g.contactNpc || "Local Scout")}
         </div>
-        <h3 style="margin:6px 0 10px;font-size:1.2rem;color:#fff;">📜 ${_qEsc(g.title || "Main Quest")}</h3>
-        <p style="margin:0 0 12px;font-size:0.92rem;line-height:1.45;color:#d1d5db;font-style:italic;">"${_qEsc(briefing)}"</p>
-        <div style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.1);border-radius:8px;padding:10px 12px;font-size:0.86rem;line-height:1.5;margin-bottom:14px;">
+        <h3 style="margin:6px 0 10px;font-size:1.38rem;color:#fff;">📜 ${_qEsc(g.title || "Main Quest")}</h3>
+        <p style="margin:0 0 12px;font-size:1.08rem;line-height:1.54;color:#e5e7eb;font-style:italic;">"${_qEsc(briefing)}"</p>
+        <div style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.1);border-radius:8px;padding:12px 14px;font-size:1rem;line-height:1.55;margin-bottom:14px;">
           <div><strong style="color:#fde047;">Objective:</strong> Slay <strong>${_qEsc(g.bossName)}</strong> inside <strong>${_qEsc(g.lairName)}</strong> (${_qEsc(bearing)}, ~${dist} hexes)</div>
           <div><strong style="color:#fde047;">Turn In:</strong> ${_qEsc(g.turnInNpc || g.contactNpc || "Local Scout")} (Aldervale)</div>
           <div><strong style="color:#86efac;">Reward:</strong> ${gp} GP + ${xp} XP</div>
@@ -6697,20 +7145,20 @@ if (typeof window !== "undefined" && !window.__ewRpgDialogueV2) {
         display: none !important;
       }
       .ew-speaker-name {
-        font-size: 0.78rem;
+        font-size: calc(0.96rem * var(--ew-text-scale, 1));
         font-weight: 800;
-        letter-spacing: 0.09em;
+        letter-spacing: 0.08em;
         text-transform: uppercase;
         color: #facc15;
       }
       .ew-speaker-role {
-        font-size: 0.76rem;
+        font-size: calc(0.9rem * var(--ew-text-scale, 1));
         font-weight: 500;
         color: #94a3b8;
       }
       .ew-speaker-dot {
         color: rgba(148, 163, 184, 0.45);
-        font-size: 0.75rem;
+        font-size: calc(0.88rem * var(--ew-text-scale, 1));
       }
 
       /* Tier 2A: Dialogue & Narration Typography */
@@ -6720,6 +7168,9 @@ if (typeof window !== "undefined" && !window.__ewRpgDialogueV2) {
         background: transparent !important;
         border: none !important;
         min-height: 0 !important;
+        max-width: 100% !important;
+        overflow-wrap: break-word !important;
+        word-wrap: break-word !important;
       }
       #story-drawer:not(.ew-has-venue) #latest-exchange .log-card.dm {
         margin: 0 !important;
@@ -6727,10 +7178,13 @@ if (typeof window !== "undefined" && !window.__ewRpgDialogueV2) {
         background: transparent !important;
         border: none !important;
         box-shadow: none !important;
-        font-size: 0.98rem !important;
-        line-height: 1.52 !important;
+        font-size: calc(1.14rem * var(--ew-text-scale, 1)) !important;
+        line-height: 1.58 !important;
         color: #a8a29e !important;
         font-style: italic;
+        max-width: 100% !important;
+        overflow-wrap: break-word !important;
+        word-wrap: break-word !important;
       }
       #story-drawer:not(.ew-has-venue) #latest-exchange .ew-dm-quote {
         color: #faf5e8 !important;
@@ -6748,8 +7202,8 @@ if (typeof window !== "undefined" && !window.__ewRpgDialogueV2) {
         opacity: 1;
       }
       #story-drawer:not(.ew-has-venue) .dm-voice-btn {
-        padding: 2px 8px !important;
-        font-size: 10.5px !important;
+        padding: 3px 10px !important;
+        font-size: 12.5px !important;
         border-radius: 999px !important;
       }
 
@@ -6808,9 +7262,9 @@ if (typeof window !== "undefined" && !window.__ewRpgDialogueV2) {
         color: #bae6fd !important;
       }
       .ew-pill-tag {
-        font-size: 0.72rem;
-        opacity: 0.82;
-        padding-left: 4px;
+        font-size: 0.84rem;
+        opacity: 0.85;
+        padding-left: 5px;
         border-left: 1px solid rgba(148, 163, 184, 0.3);
       }
 
@@ -6844,12 +7298,12 @@ if (typeof window !== "undefined" && !window.__ewRpgDialogueV2) {
       .ew-lead-item {
         width: 100%;
         text-align: left;
-        padding: 6px 9px;
+        padding: 7px 10px;
         border-radius: 6px;
         border: 1px solid transparent;
         background: rgba(30, 32, 40, 0.75);
         color: #e2e8f0;
-        font-size: 0.8rem;
+        font-size: calc(0.95rem * var(--ew-text-scale, 1));
         font-weight: 500;
         cursor: pointer;
       }
@@ -6874,12 +7328,12 @@ if (typeof window !== "undefined" && !window.__ewRpgDialogueV2) {
         flex: 1 1 auto !important;
         width: 100% !important;
         min-width: 0 !important;
-        height: 38px !important;
-        min-height: 38px !important;
-        max-height: 38px !important;
-        padding: 8px 12px !important;
+        height: 42px !important;
+        min-height: 42px !important;
+        max-height: 42px !important;
+        padding: 8px 13px !important;
         border-radius: 8px !important;
-        font-size: 0.88rem !important;
+        font-size: 1rem !important;
         line-height: 1.35 !important;
         background: rgba(20, 21, 26, 0.9) !important;
         border: 1px solid rgba(148, 163, 184, 0.22) !important;
@@ -6894,11 +7348,11 @@ if (typeof window !== "undefined" && !window.__ewRpgDialogueV2) {
       }
       #story-drawer:not(.ew-has-venue) #btn-send {
         flex: 0 0 auto !important;
-        height: 38px !important;
-        min-height: 38px !important;
+        height: 42px !important;
+        min-height: 42px !important;
         padding: 0 18px !important;
         border-radius: 8px !important;
-        font-size: 0.86rem !important;
+        font-size: 0.96rem !important;
         font-weight: 700 !important;
       }
     `;
@@ -6936,6 +7390,16 @@ if (typeof window !== "undefined" && !window.__ewRpgDialogueV2) {
       } else {
         name = raw;
         role = talk.location && talk.location !== raw ? talk.location : "";
+      }
+    } else if (store.pendingLeave && store.pendingLeave.name) {
+      const raw = String(store.pendingLeave.name).trim();
+      const commaIdx = raw.indexOf(",");
+      if (commaIdx > 0) {
+        name = raw.slice(0, commaIdx).trim();
+        role = raw.slice(commaIdx + 1).trim();
+      } else {
+        name = raw;
+        role = "";
       }
     } else if (viewState?.submapTitle && viewState.mode !== "overworld") {
       name = viewState.submapTitle;
@@ -7142,8 +7606,8 @@ if (typeof window !== "undefined" && !window.__ewDialoguePolishV3) {
       #story-drawer:not(.ew-has-venue) #latest-exchange .log-card.dm {
         color: #ede8dc !important;
         font-style: normal !important;
-        font-size: 0.98rem !important;
-        line-height: 1.5 !important;
+        font-size: calc(1.14rem * var(--ew-text-scale, 1)) !important;
+        line-height: 1.58 !important;
       }
       #story-drawer:not(.ew-has-venue) #latest-exchange .log-card.dm.has-quote {
         color: #a8a29e !important;
@@ -7159,16 +7623,16 @@ if (typeof window !== "undefined" && !window.__ewDialoguePolishV3) {
         display: none !important;
       }
 
-      /* Match all action buttons to Send / Close (8px radius, 36px height) */
+      /* Match all action buttons to Send / Close (8px radius, 40px height) */
       #story-drawer:not(.ew-has-venue) .ew-pill-btn,
       #story-drawer:not(.ew-has-venue) #quick-actions .qa-btn,
       #story-drawer:not(.ew-has-venue) #roll-choices .qa-btn,
       #story-drawer:not(.ew-has-venue) .ew-take-btn {
-        height: 36px !important;
-        min-height: 36px !important;
-        padding: 0 14px !important;
+        height: 40px !important;
+        min-height: 40px !important;
+        padding: 0 15px !important;
         border-radius: 8px !important;
-        font-size: 0.85rem !important;
+        font-size: calc(0.96rem * var(--ew-text-scale, 1)) !important;
         font-weight: 700 !important;
         background: rgba(30, 32, 40, 0.94) !important;
         border: 1px solid rgba(148, 163, 184, 0.32) !important;
@@ -7469,6 +7933,7 @@ function showCompanionSaveOutcomeModal({ passed, title, rollLine, d20, detail })
   const close = () => {
     overlay.remove();
     document.removeEventListener("keydown", onKey);
+    if (typeof closeDrawerIfEmpty === "function") closeDrawerIfEmpty();
   };
   const onKey = (ev) => { if (ev.key === "Escape" || ev.key === "Enter") close(); };
   overlay.addEventListener("click", (ev) => {
@@ -7739,7 +8204,10 @@ if (typeof document !== "undefined" && !window.__ewCombatHotbarWired) {
       combat.armedSpell = sid;
       const sp = SPELL_BY_ID[sid];
       const tgtHint = sp.target === "ally" ? "yourself or an ally" : (sp.target === "hex" ? "a hex" : "an enemy");
-      setTicker(`${sp.icon} ${sp.name} armed — click ${tgtHint} within 5 hexes (Esc to cancel).`);
+      const moveHint = sp.target === "hex"
+        ? `or press ${getSettings().moveScheme === "wasd" ? "WASD" : "Q/E/A/D/Z/C"} to move (Esc to cancel).`
+        : "or move to an adjacent hex (Esc to cancel).";
+      setTicker(`${sp.icon} ${sp.name} armed — click ${tgtHint} within 5 hexes, ${moveHint}`);
     }
     syncUI();
   };

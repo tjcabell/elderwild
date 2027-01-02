@@ -1,4 +1,4 @@
-import { store, getCopper, setCopper, fmtGP, fmtCoinsShort, esc, MAX_COMPANIONS, getMaxCompanions, parseItemBonus, saveState, awardXP, hasPerk, parseStackItem, formatStackItem, addItemToBackpack, consumeBackpackOne, countBackpackItem, consumeNamedBackpackItem, getAlignmentInfo, adjustAlignment, createChapterGate, advanceStoryChapter, recordChapterChecklistProgress, ensureCompanionFields, adjustCompanionLoyalty, getCompanionLeaveChance, restorePlayerSoak } from "./state.js";
+import { store, getCopper, setCopper, fmtGP, fmtCoinsShort, esc, MAX_COMPANIONS, getMaxCompanions, parseItemBonus, saveState, awardXP, hasPerk, parseStackItem, formatStackItem, addItemToBackpack, consumeBackpackOne, countBackpackItem, consumeNamedBackpackItem, getAlignmentInfo, adjustAlignment, createChapterGate, ensureChapterGate, getStoryStallMeta, resetChapterStall, STORY_STALL_GRACE_STEPS, advanceStoryChapter, recordChapterChecklistProgress, ensureCompanionFields, adjustCompanionLoyalty, getCompanionLeaveChance, restorePlayerSoak } from "./state.js";
 import { playCoinClink, playHealChime } from "./audio.js";
 import { spawnHiddenLandmarkAt, compassBearing, axialDist, fmtMiles, wrapQ, viewState } from "./world.js";
 
@@ -1224,13 +1224,49 @@ export function getTotalPartyUpkeep() {
 }
 
 export function tickCompanionOverworld() {
-  if (store.character?.transport?.mode === "horse") {
-    return { paidCopper: 0, departed: [] };
-  }
+  const onHorse = store.character?.transport?.mode === "horse";
   const list = store.character?.companions;
   if (!Array.isArray(list) || list.length === 0) {
-    return { paidCopper: 0, departed: [] };
+    return { paidCopper: 0, departed: [], warning: "", restlessName: "" };
   }
+
+  // Advance Story Momentum stall pressure whenever an active chapter has a party waiting
+  let warning = "";
+  let restlessName = "";
+  let stallMeta = { tier: 0, steps: 0, label: "Focused", color: "#4ade80", leaveMult: 1.0, decayStep: 0, decayAmt: 0 };
+  const gate = !store.story?.finished ? ensureChapterGate() : null;
+  if (gate && gate.stage !== "cleared") {
+    gate.stallSteps = (Number(gate.stallSteps) || 0) + 1;
+    stallMeta = getStoryStallMeta(gate);
+    if (stallMeta.tier > (Number(gate.stallWarnStage) || 0)) {
+      gate.stallWarnStage = stallMeta.tier;
+      const speaker = list.find((c) => c && c.hp > 0 && !c.pendingRevival) || list[0];
+      const chLabel = `Chapter ${gate.chapter || 1}: "${gate.title || "Main Quest"}"`;
+      if (stallMeta.tier === 1) {
+        warning = `⏳ ${speaker.name} glances back at the road: "We've been drifting — should we get moving on ${chLabel}?"`;
+      } else if (stallMeta.tier === 2) {
+        warning = `⚠️ ${speaker.name} grows impatient: "I didn't sign on to wander in circles. Let's advance ${chLabel} soon."`;
+      } else {
+        warning = `🚨 ${speaker.name} is losing faith: "Make progress on ${chLabel}, or we're parting ways!"`;
+      }
+    }
+    if (stallMeta.tier >= 1 && stallMeta.decayStep > 0 && ((gate.stallSteps - STORY_STALL_GRACE_STEPS) % stallMeta.decayStep === 0)) {
+      for (const comp of list) {
+        if (!comp || comp.hp <= 0 || comp.pendingRevival) continue;
+        adjustCompanionLoyalty(comp, -stallMeta.decayAmt);
+      }
+    }
+  }
+
+  const pickStallReason = () => {
+    const chLabel = gate ? `Chapter ${gate.chapter || 1} ("${gate.title || "Main Quest"}")` : "our mission";
+    const pool = [
+      `grew tired of waiting to advance ${chLabel} and decided to move on.`,
+      `lost interest after so little progress on ${chLabel}.`,
+      `felt the party was stalling instead of pursuing ${chLabel} and packed their gear.`
+    ];
+    return pool[Math.floor(Math.random() * pool.length)];
+  };
 
   let paidCopper = 0;
   const departed = [];
@@ -1242,25 +1278,35 @@ export function tickCompanionOverworld() {
     comp.upkeepCopper = cost;
     comp.stepsWithParty = (comp.stepsWithParty || 0) + 1;
 
-    // 1. Maintenance check: must pay upkeep to keep them in the party
-    if (getCopper() < cost) {
-      departed.push(`💸 ${comp.name} left the party — you couldn't pay their ${fmtCoinsShort(cost)} upkeep.`);
-      continue;
-    }
-    setCopper(getCopper() - cost);
-    paidCopper += cost;
+    if (!onHorse) {
+      // 1. Maintenance check: must pay upkeep to keep them in the party
+      if (getCopper() < cost) {
+        departed.push(`💸 ${comp.name} left the party — you couldn't pay their ${fmtCoinsShort(cost)} upkeep.`);
+        continue;
+      }
+      setCopper(getCopper() - cost);
+      paidCopper += cost;
 
-    // 2. Road camaraderie: every 10 paid steps together nudges loyalty up +1
-    ensureCompanionFields(comp);
-    if (comp.stepsWithParty > 0 && comp.stepsWithParty % 10 === 0) {
-      adjustCompanionLoyalty(comp, 1);
+      // 2. Road camaraderie: only gains loyalty while party stays focused on the story
+      ensureCompanionFields(comp);
+      if (stallMeta.tier === 0 && comp.stepsWithParty > 0 && comp.stepsWithParty % 10 === 0) {
+        adjustCompanionLoyalty(comp, 1);
+      }
+    } else {
+      ensureCompanionFields(comp);
     }
 
-    // 3. Random overworld departure chance scaled by Loyalty, Level, and Gear
+    // 3. Departure check scaled by Loyalty, Level, Gear, and Story Momentum stall tier
+    // Mounted travel stays immune to generic random departures, but NOT story-stall restlessness
     const effLeaveChance = getCompanionLeaveChance(comp, RANDOM_LEAVE_CHANCE);
-    if (!store.pendingLeave && comp.stepsWithParty > LEAVE_GRACE_STEPS && Math.random() < effLeaveChance) {
-      const reason = DEPARTURE_REASONS[Math.floor(Math.random() * DEPARTURE_REASONS.length)];
-      store.pendingLeave = { name: comp.name, reason };
+    const canRollLeave = (!onHorse) || (stallMeta.tier >= 1);
+    if (canRollLeave && !store.pendingLeave && comp.stepsWithParty > LEAVE_GRACE_STEPS && Math.random() < effLeaveChance) {
+      const storyStall = stallMeta.tier >= 1;
+      const reason = storyStall
+        ? pickStallReason()
+        : DEPARTURE_REASONS[Math.floor(Math.random() * DEPARTURE_REASONS.length)];
+      store.pendingLeave = { name: comp.name, reason, storyStall };
+      restlessName = comp.name;
       remaining.push(comp);
       continue;
     }
@@ -1273,7 +1319,7 @@ export function tickCompanionOverworld() {
     store.fallenNotice = departed.join(" ");
   }
   saveState();
-  return { paidCopper, departed };
+  return { paidCopper, departed, warning, restlessName };
 }
 
 
@@ -2116,6 +2162,7 @@ export function turnInChapterGate() {
   if (nextGate) {
     store.chapterGate = nextGate;
   }
+  resetChapterStall(8);
   saveState();
 
   return {
@@ -2418,30 +2465,42 @@ export function renderCampHTML() {
   const canRest = !st.restedThisCamp && stepsNeeded === 0;
   const restHeal = st.watchfireLit ? 6 : 3;
 
-  const statusChips = [];
-  statusChips.push(`HP ${c.hp}/${c.maxHp}`);
-  if (c.poisoned) statusChips.push(`☠️ Poisoned`);
-  if ((c.venomCoating || 0) > 0) statusChips.push(`🗡️ Venom +2 DMG`);
-  if (c.ward && c.ward.hits > 0) statusChips.push(`🛡️ Ward ${c.ward.soak} (${c.ward.hits}h)`);
-  if ((c.tallowOil || 0) > 0) statusChips.push(`🛢️ Tallow +2 Lock`);
-  if (st.watchfireLit) statusChips.push(`🔥 Watchfire Lit`);
+  const hpPill = `HP ${c.hp}/${c.maxHp}`;
+  const buffChips = [];
+  if (c.poisoned) buffChips.push(`☠️ Poisoned`);
+  if ((c.venomCoating || 0) > 0) buffChips.push(`🗡️ Venom +2 DMG`);
+  if (c.ward && c.ward.hits > 0) buffChips.push(`🛡️ Ward ${c.ward.soak} (${c.ward.hits}h)`);
+  if ((c.tallowOil || 0) > 0) buffChips.push(`🛢️ Tallow +2 Lock`);
+  if (st.watchfireLit) buffChips.push(`🔥 Watchfire Lit`);
+
+  const allFullHp = c.hp >= c.maxHp && (c.companions || []).every((comp) => !comp || comp.hp <= 0 || comp.hp >= comp.maxHp);
 
   let bodyHtml = "";
   if (tab === "rest") {
     const riskPct = st.watchfireLit || st.ambushCleared
       ? 0
       : Math.round((Number(st.riskPct) || 0) * 100);
+    const riskNote = riskPct === 0
+      ? (st.watchfireLit ? " Watchfire blocks ambushes!" : (st.ambushCleared ? " Area secured — no ambush risk." : " Quiet ground — 0% ambush risk."))
+      : ` Ambush risk: ${riskPct}%.`;
     const restStatusText = st.restedThisCamp
       ? "You have already rested at this camp. Craft supplies or Break Camp to continue."
       : (stepsNeeded > 0
           ? `Rest on cooldown — travel ${stepsNeeded} more hex${stepsNeeded === 1 ? "" : "es"} (or win a battle) before resting again.`
           : (c.poisoned
-              ? `Restores +${Math.max(0, restHeal - 1)} HP net (+${restHeal} rest, -1 poison) to you and +${restHeal} HP to companions. Ambush risk: ${riskPct}%.`
-              : `Restores +${restHeal} HP to you and companions.${st.watchfireLit ? " Watchfire blocks ambushes!" : ` Ambush risk: ${riskPct}%.`}`));
+              ? `Restores +${Math.max(0, restHeal - 1)} HP net (+${restHeal} rest, -1 poison) to you and +${restHeal} HP to companions.${riskNote}`
+              : (allFullHp
+                  ? `Already at full HP — resting still refreshes camp status and armor soak.${riskNote}`
+                  : `Restores +${restHeal} HP to you and companions.${riskNote}`)));
 
     const restBtnLabel = st.restedThisCamp
       ? "Rested ✓"
-      : (stepsNeeded > 0 ? `Cooldown (${stepsNeeded}h)` : `Rest (+${restHeal} HP)`);
+      : (stepsNeeded > 0 ? `Cooldown (${stepsNeeded}h)` : (allFullHp && !c.poisoned ? "Rest (Full HP)" : `Rest (+${restHeal} HP)`));
+
+    const statusText = buffChips.length ? buffChips.join(" · ") : "No active buffs or conditions.";
+    const statusActionHtml = c.poisoned
+      ? `<button type="button" class="shop-btn" data-camp-tab="tend">Tend Party</button>`
+      : "";
 
     bodyHtml = `
       <div class="shop-row" style="grid-column:1 / -1;">
@@ -2456,9 +2515,9 @@ export function renderCampHTML() {
       <div class="shop-row" style="grid-column:1 / -1;background:rgba(15,23,42,0.45);">
         <div>
           <div class="shop-name">Active Buffs &amp; Conditions</div>
-          <div class="shop-desc">${esc(statusChips.join(" · "))}</div>
+          <div class="shop-desc">${esc(statusText)}</div>
         </div>
-        <button type="button" class="shop-btn" data-camp-tab="craft">Craft Supplies</button>
+        ${statusActionHtml}
       </div>`;
   } else if (tab === "craft") {
     bodyHtml = CAMP_RECIPES.map((rec) => {
@@ -2508,10 +2567,10 @@ export function renderCampHTML() {
 
   return `
     <div class="shop-card">
-      <div class="shop-head">
+      <div class="shop-head shop-panel-head">
         <span class="shop-title">⛺ Wilderness Camp</span>
         <div style="display:flex;align-items:center;gap:8px;">
-          <span class="shop-purse">${esc(statusChips[0])}${c.poisoned ? " · ☠️ Poisoned" : ""}</span>
+          <span class="shop-purse">${esc(hpPill)}${c.poisoned ? " · ☠️ Poisoned" : ""}</span>
           <button type="button" class="shop-btn" style="border-color:#f97316;background:rgba(234,88,12,0.22);color:#ffedd5;" data-camp-break="1">Break Camp</button>
         </div>
       </div>

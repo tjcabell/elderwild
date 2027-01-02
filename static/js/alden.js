@@ -3,7 +3,7 @@
 // ============================================================================
 import { store, saveState, esc } from "./state.js";
 import { viewState, axialDist, compassBearing as owCompassBearing, fmtMiles } from "./world.js";
-import { speakDM, stopDMVoice } from "./audio.js";
+import { speakDM, stopDMVoice, preloadDMVoice, isVoiceMuted } from "./audio.js";
 
 const ALDEN_NAME = "Alden the Grey";
 const ALDEN_TITLE = "Chronicler of the Elderwild";
@@ -27,28 +27,28 @@ const aldenState = {
 
 const LORE_POOL = [
   {
-    key: "lore_waystones",
-    tag: "📜 Ancient Lore",
-    title: "The Old Frontier Markers",
-    text: "Before the border roads fell quiet, the Wardens raised cairns at every crossroads. Even where towns have crumbled, the stones still point toward forgotten vaults."
+    key: "lore_treasure_maps",
+    tag: "📜 Frontier Craft",
+    title: "Charts & Treasure Maps",
+    text: "Hidden vaults rarely show themselves by chance. Read any Treasure Map from your Loadout to mark a buried hoard on the overworld, or buy a Cartographer Chart at an Elder Hall to reveal distant landmarks."
   },
   {
     key: "lore_iron_oath",
-    tag: "📜 Ancient Lore",
+    tag: "📜 Frontier Craft",
     title: "Companions of the Road",
-    text: "Sellswords walk for coin at first, traveler—never forget that. Fight beside them, keep their wages paid, and share what you uncover; loyalty turns a hireling into a sworn shield."
+    text: "Sellswords walk for coin at first, traveler—never forget that. Fight beside them and keep their upkeep paid; rising loyalty makes them far less likely to abandon your banner."
   },
   {
     key: "lore_underworld",
-    tag: "📜 Ancient Lore",
+    tag: "📜 Frontier Craft",
     title: "What Sleeps Beneath",
-    text: "Every barrow and sunken crypt along the Elderwild holds more than bones. Bring torches, check the corners, and keep a healing draught close before descending a second stair."
+    text: "Every cave, watchtower, and sunken crypt holds more than bones. Carry a Torch to push back dungeon darkness, check corners for stashes, and keep healing supplies handy before taking stairs to a deeper level."
   },
   {
     key: "lore_crowns",
-    tag: "📜 Ancient Lore",
+    tag: "📜 Frontier Craft",
     title: "The Shifting Frontier",
-    text: "The lords in the keeps watch their borders closely, yet beasts and raiders still slip through the timberline. Clearing tavern bounties and hall charters is how a wanderer earns a name."
+    text: "Lords hold the keeps while beasts and raiders prowl the wilds. Clearing Tavern bounties, Elder Hall charters, and Chapter objectives is how a wanderer builds renown and coin."
   }
 ];
 
@@ -56,26 +56,38 @@ const TIP_POOL = [
   {
     key: "tip_high_ground",
     tag: "🧭 Survival Tip",
-    title: "Take the High Ground",
-    text: "In open-air skirmishes, claim the pale sunlit hexes whenever you can—high ground grants +2 ATK and lets your archers dominate the field."
+    title: "Terrain Wins Fights",
+    text: "Claim elevated high-ground hexes in combat whenever you can—they grant +2 ATK and give bows and slings +1 extra range, while cover hexes add +2 DEF."
   },
   {
     key: "tip_search",
     tag: "🧭 Survival Tip",
     title: "Search After the Dust Settles",
-    text: "Don't rush off after a clear. Searching the area can turn up coin, supplies, or even a +1 gear upgrade for one of your companions."
+    text: "Don't rush off after a victory. Searching the battlefield can turn up coin, supplies, or even a +1 gear upgrade for one of your companions."
   },
   {
     key: "tip_tavern_hire",
     tag: "🧭 Survival Tip",
     title: "Strength in Numbers",
-    text: "Check the Tavern Hire board whenever you visit a settlement. Each visit brings a fresh roster of mercenaries—a healer or vanguard beside you doubles your odds in the wilds."
+    text: "Check the Hire board at Taverns, Mercenary Guildhalls, or Castle Chanceries to recruit allies. Your party cap grows as you level—1 companion at Level 1, up to 3 at Level 3."
+  },
+  {
+    key: "tip_wand_magic",
+    tag: "🧭 Survival Tip",
+    title: "Wands & Prepared Spells",
+    text: "Wielding a Wand lets you cast your 4 prepared spells from up to 5 hexes away (keys 1–4 in battle) and earns Wand XP toward new spells—just remember casting forfeits armor and shield soak."
+  },
+  {
+    key: "tip_lockpicking",
+    tag: "🧭 Survival Tip",
+    title: "Locks & Tallow Oil",
+    text: "Locked dungeon stashes rely on your DEX and Lockpicking rank—no consumable keys required. Every attempt builds your skill, and applying Tallow Oil from Loadout grants +2 on your next pick or frees a jammed lock."
   },
   {
     key: "tip_compass",
     tag: "🧭 Survival Tip",
     title: "Follow the Pulsing Border",
-    text: "Track any rumor, contract, or chapter lead to light up its pulsing hex border across the frontier map."
+    text: "Track any rumor, contract, or chapter lead to light up its pulsing gold hex border and compass heading across the overworld map."
   }
 ];
 
@@ -94,22 +106,40 @@ function getChapterBeat() {
   const gate = store.chapterGate;
   if (!gate || typeof gate !== "object") return null;
   const pos = store.atlasState?.playerPos || { q: 0, r: 0 };
-  const isTurnIn = gate.status === "ready_to_turn_in" || gate.status === "bypassed";
+  const stage = gate.stage || gate.status || "checklist";
+  const isTurnIn = stage === "ready_to_turn_in" || stage === "bypassed";
+  const isReportNpc = stage === "report_to_npc";
   const hasTarget = typeof gate.targetQ === "number" && typeof gate.targetR === "number";
 
   if (isTurnIn) {
     const dest = { q: gate.turnInQ ?? 0, r: gate.turnInR ?? 0 };
     const dist = hexDist(pos, dest);
     const dir = compassBearing(pos, dest);
-    const name = gate.turnInName || "Aldervale";
+    const name = gate.turnInNpc ? `${gate.turnInNpc} in Aldervale` : "Aldervale";
     return {
       key: `chap_turnin_${gate.chapter || 1}`,
       tag: "📖 Main Plot",
-      title: `Return to ${name}`,
+      title: `Report Back: Chapter ${gate.chapter || 1}`,
       text: dist === 0
-        ? `You've done what was asked, traveler. Step inside ${name} and report your success to advance the chapter.`
+        ? `You've done what was asked, traveler. Speak to ${gate.turnInNpc || "your contact"} here to turn in the chapter.`
         : `Your task is complete! Make your way ${fmtMiles(dist)} ${dir} back to ${name} to report in and unlock the next chapter.`,
-      trackTarget: { id: `chap_turnin_${dest.q}_${dest.r}`, name, q: dest.q, r: dest.r }
+      trackTarget: { id: `chap_turnin_${dest.q}_${dest.r}`, name: "Aldervale", q: dest.q, r: dest.r }
+    };
+  }
+
+  if (isReportNpc) {
+    const dest = { q: gate.turnInQ ?? 0, r: gate.turnInR ?? 0 };
+    const dist = hexDist(pos, dest);
+    const dir = compassBearing(pos, dest);
+    const npc = gate.contactNpc || "your chapter contact";
+    return {
+      key: `chap_report_${gate.chapter || 1}`,
+      tag: "📖 Main Plot",
+      title: `Seek ${npc}`,
+      text: dist === 0
+        ? `Your Chapter ${gate.chapter || 1} checklist is complete! Speak with ${npc} here to uncover the location of ${gate.lairName || "the boss lair"}.`
+        : `Your Chapter ${gate.chapter || 1} checklist is complete! Head ${fmtMiles(dist)} ${dir} back to Aldervale and speak with ${npc} to reveal ${gate.lairName || "the boss lair"}.`,
+      trackTarget: { id: `chap_report_${dest.q}_${dest.r}`, name: "Aldervale", q: dest.q, r: dest.r }
     };
   }
 
@@ -117,16 +147,30 @@ function getChapterBeat() {
     const dest = { q: gate.targetQ, r: gate.targetR };
     const dist = hexDist(pos, dest);
     const dir = compassBearing(pos, dest);
-    const name = gate.targetName || gate.lairName || "your chapter objective";
+    const name = gate.lairName || gate.targetName || "your chapter objective";
     return {
       key: `chap_obj_${gate.chapter || 1}_${dest.q}_${dest.r}`,
       tag: "📖 Main Plot",
       title: `Next Step: ${name}`,
       text: dist === 0
-        ? `You stand at ${name}. Enter the area, steel your party, and see the matter through.`
+        ? `You stand at ${name}. Enter the area, steel your party, and defeat ${gate.bossName || "the foe within"}.`
         : `The main thread leads ${fmtMiles(dist)} ${dir} to ${name}. Track it on your compass and prepare your party before stepping inside.`,
       trackTarget: { id: `chap_obj_${dest.q}_${dest.r}`, name, q: dest.q, r: dest.r }
     };
+  }
+
+  if (stage === "checklist" && Array.isArray(gate.checklist)) {
+    const remaining = gate.checklist.filter((item) => item && !item.done);
+    if (remaining.length) {
+      const doneCount = gate.checklist.length - remaining.length;
+      const nextTask = remaining[0];
+      return {
+        key: `chap_check_${gate.chapter || 1}_${doneCount}`,
+        tag: "📖 Main Plot",
+        title: `Chapter ${gate.chapter || 1}: ${gate.title || "Frontier Trials"}`,
+        text: `Open the Ch. ${gate.chapter || 1} button on your HUD to check your progress (${doneCount}/${gate.checklist.length}). Next up: ${nextTask.label} (${nextTask.progress || 0}/${nextTask.target || 1}).`
+      };
+    }
   }
   return null;
 }
@@ -185,6 +229,18 @@ function pickNextAldenBeat(force = false) {
         trackTarget: chap.trackTarget
       };
     }
+    const starterVillage = store.atlasState?.nodes?.starter_village;
+    const pos = store.atlasState?.playerPos || { q: 0, r: 0 };
+    if (starterVillage) {
+      const dist = hexDist(pos, starterVillage);
+      const dir = compassBearing(pos, starterVillage);
+      return {
+        tag: "📖 Story Guidance",
+        title: `Well Met, ${c.name || "Traveler"}`,
+        text: `I am Alden. The frontier opens before you—Aldervale lies just beside you with its Tavern and Elder Hall, and ${starterVillage.name} sits ${fmtMiles(dist)} ${dir} along the road. Step into either settlement for supplies, contracts, and allies, or explore the wilds.`,
+        trackTarget: { id: starterVillage.id, name: starterVillage.name, q: starterVillage.q, r: starterVillage.r }
+      };
+    }
     return {
       tag: "📖 Story Guidance",
       title: `Well Met, ${c.name || "Traveler"}`,
@@ -198,7 +254,7 @@ function pickNextAldenBeat(force = false) {
     return {
       tag: "🧭 Survival Tip",
       title: "Tend Your Wounds",
-      text: "You're bleeding badly, friend. Patch up from your Loadout or fall back to the nearest Tavern hearth before another ambush catches you on the road."
+      text: "You're bleeding badly, friend. Use healing supplies from your Loadout, make Camp on the overworld, or buy a meal and lodging at a Tavern before another fight catches you."
     };
   }
 
@@ -408,22 +464,51 @@ function renderAldenCard() {
   form.classList.toggle("hidden", !aldenState.askOpen);
 }
 
-export function openAldenCard(cardData, { auto = true } = {}) {
-  if (!cardData) return;
-  ensureAldenDOM();
-  const blockingModalOpen = Array.from(
+let _aldenOpenSeq = 0;
+let _aldenPoolWarmed = false;
+
+function isAldenBlockedByModal() {
+  return Array.from(
     document.querySelectorAll(".modal-backdrop, #alignment-modal, #noticeboard-modal, #creator-screen, #ew-chapter-modal, #ew-worldmap-modal, #ew-recruit-modal")
   ).some((el) => {
     if (!el || el.classList.contains("hidden") || el.style?.display === "none") return false;
     if (el.matches("#ew-chapter-modal, #ew-worldmap-modal") && !el.classList.contains("open")) return false;
     return typeof window === "undefined" || !window.getComputedStyle || window.getComputedStyle(el).display !== "none";
   });
-  if (auto && blockingModalOpen) {
+}
+
+async function warmAldenVoicePool() {
+  const pool = [...LORE_POOL, ...TIP_POOL];
+  for (const item of pool) {
+    if (isVoiceMuted()) return;
+    if (item && item.text) {
+      await preloadDMVoice(item.text);
+      await new Promise((r) => setTimeout(r, 120));
+    }
+  }
+}
+
+export async function openAldenCard(cardData, { auto = true, syncVoice = true } = {}) {
+  if (!cardData) return;
+  ensureAldenDOM();
+  if (auto && isAldenBlockedByModal()) {
     aldenState.currentCard = cardData;
     aldenState.unread = true;
     const dot = document.getElementById("alden-dot");
     if (dot) dot.classList.remove("hidden");
     return;
+  }
+  const seq = ++_aldenOpenSeq;
+  if (syncVoice && cardData.text && !isVoiceMuted()) {
+    await preloadDMVoice(cardData.text, { timeoutMs: 4500 });
+    if (seq !== _aldenOpenSeq) return;
+    if (auto && (viewState?.mode === "combat" || isAldenBlockedByModal())) {
+      aldenState.currentCard = cardData;
+      aldenState.unread = true;
+      const dot = document.getElementById("alden-dot");
+      if (dot) dot.classList.remove("hidden");
+      return;
+    }
   }
   aldenState.currentCard = cardData;
   aldenState.open = true;
@@ -439,6 +524,7 @@ export function openAldenCard(cardData, { auto = true } = {}) {
 }
 
 export function closeAldenCard() {
+  _aldenOpenSeq += 1;
   aldenState.open = false;
   aldenState.askOpen = false;
   const card = document.getElementById("alden-card");
@@ -457,7 +543,7 @@ async function askAldenLive(question) {
   if (bodyEl) bodyEl.textContent = "Alden strokes his grey beard, considering your question…";
 
   try {
-    const promptLine = `Player asks Alden the Grey (wise in-world chronicler & guide, answer concisely in 2-3 sentences with actionable frontier advice, plot guidance, or lore, no meta tags): ${question}`;
+    const promptLine = `Player asks Alden the Grey (wise in-world chronicler & guide, answer concisely in 2-3 sentences with actionable frontier advice grounded strictly in actual Elderwild mechanics: hex overworld travel, towns/taverns/elder halls/keeps, Treasure Maps for hidden vaults, Cartographer Charts, keyless Lockpicking skill + Tallow Oil, Wands with 4 prepared spells in Loadout, Character Profile for attributes/perks, camping on the overworld, and level-scaled companions up to 3—never invent mechanics or landmarks that do not exist, no meta tags): ${question}`;
     const res = await fetch("/api/dm", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -472,6 +558,7 @@ async function askAldenLive(question) {
     const data = await res.json().catch(() => ({}));
     const raw = data.reply || data.text || data.response || data.error || "The road keeps its secrets for now—try asking again in a moment.";
     const clean = stripEngineTags(raw) || "Keep your lantern trimmed and your compass true, traveler.";
+    if (!isVoiceMuted()) await preloadDMVoice(clean, { timeoutMs: 4500 });
     aldenState.currentCard = {
       tag: "🧙 Alden Answers",
       title: `“${question.slice(0, 48)}${question.length > 48 ? "…" : ""}”`,
@@ -516,6 +603,11 @@ function initAldenWatcher() {
     dock.classList.toggle("hidden", !inGame);
     if (!inGame) return;
 
+    if (!_aldenPoolWarmed) {
+      _aldenPoolWarmed = true;
+      setTimeout(() => { void warmAldenVoicePool(); }, 3500);
+    }
+
     if (viewState?.mode === "combat" && aldenState.open) {
       closeAldenCard();
     }
@@ -527,7 +619,7 @@ function initAldenWatcher() {
         aldenState.stepsSincePopup += 1;
         if (canAutoPop()) {
           const beat = pickNextAldenBeat(false);
-          if (beat) openAldenCard(beat, { auto: true });
+          if (beat) void openAldenCard(beat, { auto: true });
         }
       }
       aldenState.lastPosKey = key;
@@ -536,8 +628,9 @@ function initAldenWatcher() {
     if (!aldenState.seenKeys.has("intro_plot") && viewState?.mode !== "combat" && !aldenState.open) {
       const intro = pickNextAldenBeat(false);
       if (intro) {
+        if (intro.text) void preloadDMVoice(intro.text);
         setTimeout(() => {
-          if (viewState?.mode !== "combat" && !aldenState.open) openAldenCard(intro, { auto: true });
+          if (viewState?.mode !== "combat" && !aldenState.open) void openAldenCard(intro, { auto: true });
         }, 1800);
       }
     }
@@ -549,7 +642,7 @@ function initAldenWatcher() {
     openAldenCard({
       tag: "✨ Milestone",
       title: `Level ${d.newLevel} Reached`,
-      text: `You grow stronger, ${store.character?.name || "traveler"}. Spend your new attribute point in Loadout—and remember, your companions can now climb to Level ${d.newLevel} alongside you.`
+      text: `You grow stronger, ${store.character?.name || "traveler"}. Click your Level pill to open your Character Profile and spend your new attribute point—your party capacity and companion level cap grow as you rise.`
     }, { auto: true });
   });
 

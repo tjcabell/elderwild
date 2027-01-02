@@ -1,7 +1,10 @@
 import io
 import json
+import sys
+import types
 import unittest
 from email.message import Message
+from unittest import mock
 
 import server
 
@@ -54,6 +57,32 @@ class ServerHelperTests(unittest.TestCase):
         raw = "DM: **Mist** curls over [ACTION: Look around | kind:scene] the *bridge*."
         self.assertEqual(server._clean_tts_text(raw), "Mist curls over the bridge.")
         self.assertEqual(len(server._clean_tts_text("a" * 2000)), 1200)
+
+    def test_synthesize_kokoro_wav_caches_repeat_calls(self):
+        calls = []
+
+        class FakeKokoro:
+            def create(self, text, voice=None, speed=None, lang=None):
+                calls.append((text, voice, speed, lang))
+                return [0.0, 0.1, -0.1], 24000
+
+        fake_sf = types.SimpleNamespace(
+            write=lambda buf, samples, sr, format="WAV": buf.write(b"RIFFFAKEWAV")
+        )
+        server._TTS_CACHE.clear()
+        try:
+            with mock.patch.dict(sys.modules, {"soundfile": fake_sf}), mock.patch.object(
+                server, "_get_kokoro", return_value=FakeKokoro()
+            ):
+                w1 = server.synthesize_kokoro_wav("Hello traveler.", voice="bm_george", speed=1.0)
+                w2 = server.synthesize_kokoro_wav("Hello traveler.", voice="bm_george", speed=1.0)
+                w3 = server.synthesize_kokoro_wav("Different line.", voice="bm_george", speed=1.0)
+            self.assertEqual(w1, b"RIFFFAKEWAV")
+            self.assertEqual(w2, b"RIFFFAKEWAV")
+            self.assertEqual(w3, b"RIFFFAKEWAV")
+            self.assertEqual(len(calls), 2)
+        finally:
+            server._TTS_CACHE.clear()
 
 
 class ServerHttpTests(unittest.TestCase):

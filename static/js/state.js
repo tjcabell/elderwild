@@ -1,5 +1,73 @@
 export const STORAGE_KEY = "elderwild_save_v1";
 export const VOICE_KEY = "elderwild_voice_enabled_v1";
+export const SETTINGS_KEY = "elderwild_settings_v1";
+export const DEFAULT_SETTINGS = { textScale: 1.0, moveScheme: "qea" };
+
+function _normalizeSettings(raw) {
+  const obj = raw && typeof raw === "object" ? raw : {};
+  const scaleRaw = Number(obj.textScale);
+  const textScale = Number.isFinite(scaleRaw)
+    ? Math.max(0.85, Math.min(1.35, Math.round(scaleRaw * 100) / 100))
+    : DEFAULT_SETTINGS.textScale;
+  const moveScheme = obj.moveScheme === "wasd" ? "wasd" : "qea";
+  return { textScale, moveScheme };
+}
+
+let _settingsCache = null;
+
+export function loadSettings() {
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    if (!raw) {
+      _settingsCache = { ...DEFAULT_SETTINGS };
+      return { ..._settingsCache };
+    }
+    _settingsCache = _normalizeSettings(JSON.parse(raw));
+  } catch (_) {
+    _settingsCache = { ...DEFAULT_SETTINGS };
+  }
+  return { ..._settingsCache };
+}
+
+export function getSettings() {
+  if (!_settingsCache) return loadSettings();
+  return { ..._settingsCache };
+}
+
+export function saveSettings(partial = {}) {
+  const cur = getSettings();
+  const next = _normalizeSettings({ ...cur, ...(partial && typeof partial === "object" ? partial : {}) });
+  _settingsCache = next;
+  try {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(next));
+  } catch (_) {}
+  return { ...next };
+}
+
+export function resolveMovementKey(rawKey, scheme = "qea", altState = null, canUseKey = null) {
+  const k = String(rawKey || "").toLowerCase();
+  if (scheme !== "wasd") {
+    return ["q", "e", "a", "d", "z", "c"].includes(k) ? k : null;
+  }
+  if (k === "a" || k === "d") return k;
+  const pickAlt = (pair, field) => {
+    const state = altState || { northNext: 0, southNext: 0 };
+    const prefIdx = (state[field] & 1) ? 1 : 0;
+    const altIdx = 1 - prefIdx;
+    let chosenIdx = prefIdx;
+    if (typeof canUseKey === "function") {
+      if (!canUseKey(pair[prefIdx]) && canUseKey(pair[altIdx])) {
+        chosenIdx = altIdx;
+      }
+    }
+    state[field] = 1 - chosenIdx;
+    return pair[chosenIdx];
+  };
+  if (k === "w") return pickAlt(["q", "e"], "northNext");
+  if (k === "s") return pickAlt(["z", "c"], "southNext");
+  return null;
+}
+
 export const ABILITIES = ["STR", "DEX", "CON", "INT", "WIS", "CHA"];
 export const MAX_COMPANIONS = 3;
 export function getMaxCompanions() { return Math.min(MAX_COMPANIONS, Math.max(1, Number(store?.character?.level) || 1)); }
@@ -402,6 +470,7 @@ export function loadState() {
       wizardDebts: Array.isArray(wd.wizardDebts) ? wd.wizardDebts : []
     };
     store.history = Array.isArray(parsed.history) ? parsed.history : [];
+    store._drawerHistoryStart = store.history.length;
     store.storySummary = parsed.storySummary || "";
     store.story = (parsed.story && typeof parsed.story.index === "number") ? parsed.story : { era: 1, index: 0, finished: false };
     store.recapCursor = parsed.recapCursor || 0;
@@ -439,6 +508,7 @@ export function createCharacter(name, race, cls, rolledStats) {
   store.compassTarget = null;
   store.consequenceLedger = [];
   store.history = [];
+  store._drawerHistoryStart = 0;
   store.storySummary = STORY_CAMPAIGN.openingHook;
   store.story = defaultStoryState();
   store.recapCursor = 0;
@@ -453,6 +523,7 @@ export function wipeSave() {
   store.atlasState = defaultAtlas();
   store.crisisState = defaultCrisisState();
   store.history = [];
+  store._drawerHistoryStart = 0;
   store.leads = [];
   store.deletedLeads = [];
   store.completedContracts = [];
@@ -528,6 +599,16 @@ export function getInterlocutorName(target = null) {
   if (!t) return "";
   if (typeof t === "string") return t.trim();
   return String(t.name || t.title || "").trim();
+}
+
+export function selectDrawerHistory(history, drawerHistoryStart = 0) {
+  const hist = Array.isArray(history) ? history : [];
+  const start = Math.min(Math.max(0, Number(drawerHistoryStart) || 0), hist.length);
+  const lastEntry = hist.length > start ? hist[hist.length - 1] : null;
+  if (typeof lastEntry === "string" && lastEntry.startsWith("DM:")) {
+    return { latest: [lastEntry], earlier: hist.slice(0, -1) };
+  }
+  return { latest: [], earlier: hist.slice(0) };
 }
 
 export function getRecruitLockKey(target = null) {
@@ -1159,8 +1240,43 @@ export function createChapterGate(chapterNum = 1) {
     stage: "checklist",  // checklist | report_to_npc | boss_active | ready_to_turn_in | cleared
     status: "checklist", // mirrors stage for backward compatibility
     targetDefeated: false,
-    itemCollected: false
+    itemCollected: false,
+    stallSteps: 0,
+    stallWarnStage: 0
   };
+}
+
+export const STORY_STALL_GRACE_STEPS = 16;
+
+export function getStoryStallMeta(gate = store.chapterGate) {
+  if (store.story?.finished || !gate || typeof gate !== "object" || gate.stage === "cleared") {
+    return { tier: 0, steps: 0, label: "Focused", color: "#4ade80", leaveMult: 1.0, decayStep: 0, decayAmt: 0 };
+  }
+  const steps = Math.max(0, Math.floor(Number(gate.stallSteps) || 0));
+  if (steps <= STORY_STALL_GRACE_STEPS) {
+    return { tier: 0, steps, label: "Focused", color: "#4ade80", leaveMult: 1.0, decayStep: 0, decayAmt: 0 };
+  }
+  if (steps <= 28) {
+    return { tier: 1, steps, label: "Restless", color: "#fde047", leaveMult: 1.6, decayStep: 4, decayAmt: 2 };
+  }
+  if (steps <= 42) {
+    return { tier: 2, steps, label: "Impatient", color: "#fb923c", leaveMult: 2.6, decayStep: 3, decayAmt: 3 };
+  }
+  return { tier: 3, steps, label: "Losing Faith", color: "#f87171", leaveMult: 4.0, decayStep: 2, decayAmt: 4 };
+}
+
+export function resetChapterStall(loyaltyBoost = 0) {
+  const gate = ensureChapterGate();
+  gate.stallSteps = 0;
+  gate.stallWarnStage = 0;
+  const boost = Math.max(0, Math.round(Number(loyaltyBoost) || 0));
+  if (boost > 0 && Array.isArray(store.character?.companions)) {
+    for (const comp of store.character.companions) {
+      if (!comp || comp.hp <= 0 || comp.pendingRevival) continue;
+      adjustCompanionLoyalty(comp, boost);
+    }
+  }
+  return gate;
 }
 
 export function isChapterChecklistComplete(gate) {
@@ -1177,6 +1293,8 @@ export function ensureChapterGate() {
   }
   const g = store.chapterGate;
   if (!g.stage) g.stage = g.status === "cleared" ? "cleared" : "checklist";
+  if (typeof g.stallSteps !== "number" || Number.isNaN(g.stallSteps) || g.stallSteps < 0) g.stallSteps = 0;
+  if (typeof g.stallWarnStage !== "number" || Number.isNaN(g.stallWarnStage) || g.stallWarnStage < 0) g.stallWarnStage = 0;
   return g;
 }
 
@@ -1194,6 +1312,7 @@ export function recordChapterChecklistProgress(taskId, amount = 1) {
   }
 
   if (updated) {
+    resetChapterStall(3);
     if (isChapterChecklistComplete(gate)) {
       gate.stage = "report_to_npc";
       gate.status = "report_to_npc";
@@ -1224,6 +1343,7 @@ export function evaluateChapterGateProgress() {
     if (gate.targetDefeated && hasItem) {
       gate.stage = "ready_to_turn_in";
       gate.status = "ready_to_turn_in";
+      resetChapterStall(3);
       saveState();
     }
   }
@@ -1253,6 +1373,7 @@ export function bypassChapterGate(reason = "Playtest / DM override") {
     gate.stage = "ready_to_turn_in";
     gate.status = "ready_to_turn_in";
   }
+  resetChapterStall(0);
   saveState();
   return gate;
 }
@@ -1372,7 +1493,8 @@ export function getCompanionLeaveChance(comp, baseChance = 0.03) {
   const meta = getLoyaltyMeta(comp.loyalty);
   const lvlMult = Math.max(0.25, 1 - (comp.level - 1) * 0.15);
   const gearMult = Math.max(0.50, 1 - getCompanionGearTier(comp) * 0.10);
-  return Math.max(0.0005, baseChance * meta.mult * lvlMult * gearMult);
+  const stallMult = getStoryStallMeta(store.chapterGate).leaveMult;
+  return Math.min(0.45, Math.max(0.0005, baseChance * meta.mult * lvlMult * gearMult * stallMult));
 }
 
 export function getCompanionXpThreshold(level) {

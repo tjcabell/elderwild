@@ -5,6 +5,7 @@ import random
 import re
 import threading
 import urllib.request
+from collections import OrderedDict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -254,6 +255,9 @@ def call_gemini(payload: dict, timeout: int = 30) -> str:
 # --- Local Kokoro-82M TTS ---
 _KOKORO_INSTANCE = None
 _KOKORO_LOCK = threading.Lock()
+_TTS_CACHE = OrderedDict()
+_TTS_CACHE_MAX = 64
+_TTS_CACHE_LOCK = threading.Lock()
 KOKORO_VOICE = "bm_george"   # Options: bm_george, bm_lewis, bf_emma, am_michael, af_heart
 KOKORO_LANG = "en-gb"        # Use "en-gb" for bm_/bf_ voices, "en-us" for am_/af_ voices
 KOKORO_SPEED = 1.0
@@ -264,6 +268,13 @@ def _get_kokoro():
         from kokoro_onnx import Kokoro
         _KOKORO_INSTANCE = Kokoro("models/kokoro-v1.0.onnx", "models/voices-v1.0.bin")
     return _KOKORO_INSTANCE
+
+def _warm_kokoro():
+    try:
+        with _KOKORO_LOCK:
+            _get_kokoro()
+    except Exception:
+        pass
 
 def _clean_tts_text(text: str) -> str:
     text = re.sub(r"\[[^\]]+\]", "", text or "")
@@ -278,12 +289,25 @@ def synthesize_kokoro_wav(text: str, voice: str = None, speed: float = None) -> 
     if not clean:
         return b""
     v = voice or KOKORO_VOICE
+    spd = float(speed if speed is not None else KOKORO_SPEED)
+    cache_key = (clean, v, spd)
+    with _TTS_CACHE_LOCK:
+        cached = _TTS_CACHE.get(cache_key)
+        if cached is not None:
+            _TTS_CACHE.move_to_end(cache_key)
+            return cached
     lang = "en-gb" if v.startswith(("bm_", "bf_")) else "en-us"
     with _KOKORO_LOCK:
-        samples, sr = _get_kokoro().create(clean, voice=v, speed=speed or KOKORO_SPEED, lang=lang)
+        samples, sr = _get_kokoro().create(clean, voice=v, speed=spd, lang=lang)
     buf = io.BytesIO()
     sf.write(buf, samples, sr, format="WAV")
-    return buf.getvalue()
+    wav_bytes = buf.getvalue()
+    with _TTS_CACHE_LOCK:
+        _TTS_CACHE[cache_key] = wav_bytes
+        _TTS_CACHE.move_to_end(cache_key)
+        while len(_TTS_CACHE) > _TTS_CACHE_MAX:
+            _TTS_CACHE.popitem(last=False)
+    return wav_bytes
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -477,5 +501,6 @@ class ElderwildServer(ThreadingHTTPServer):
 
 
 if __name__ == "__main__":
+    threading.Thread(target=_warm_kokoro, daemon=True).start()
     print(f"Elderwild running at http://{HOST}:{PORT}", flush=True)
     ElderwildServer((HOST, PORT), Handler).serve_forever()

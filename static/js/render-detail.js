@@ -7,6 +7,8 @@ import { combat, weaponInfo } from "./combat.js";
 import { playDiceSfx } from "./audio.js";
 import { DETAIL_POI_META, classifyDetailPoi, drawDetailPoiIcon, drawPlayerToken, classifyCombatRole, drawCombatUnitToken } from "./render-icons.js";
 import { traceHex, isSubmapGlobeActive, submapCurvePt, getDetailTileLift, drawDetailHexSkirt, getSnowCoverAlpha, syncWeatherPill, drawOverworldWeather } from "./render-overworld.js";
+import { isSupportedCombatFxStyle, getCombatFxAnimState, getFireballAnimState, getSnowballAnimState, drawCombatFX } from "./render-combat-fx.js";
+export { getCombatFxAnimState, getFireballAnimState, getSnowballAnimState };
 
 const COMBAT_ROLE_META = {
   melee:   { label: "Melee",    color: "#fecaca", allyColor: "#bfdbfe" },
@@ -851,61 +853,76 @@ export function drawDetailAndCombat(ctx, w, h, overlays = {}) {
     }
   }
   combat.fxList.forEach((fx) => {
-    if (typeof fx.fromX === "number" && typeof fx.fromY === "number" && (fx.fromX !== fx.x || fx.fromY !== fx.y)) {
+    const hasFrom = typeof fx.fromX === "number" && typeof fx.fromY === "number";
+    const isRangedPos = hasFrom && (fx.fromX !== fx.x || fx.fromY !== fx.y);
+    const hasCustomStyle = isSupportedCombatFxStyle(fx.fxStyle);
+    if (hasCustomStyle) {
+      const pTo = detHexToPx(fx.x, fx.y);
+      const pFrom = hasFrom ? detHexToPx(fx.fromX, fx.fromY) : pTo;
+      const fx1 = w / 2 + (pFrom.x - camX), fy1 = h / 2 + (pFrom.y - camY);
+      const fx2 = w / 2 + (pTo.x - camX), fy2 = h / 2 + (pTo.y - camY);
+      drawCombatFX(ctx, fx, fx1, fy1, fx2, fy2, now, DETAIL_R);
+    } else if (isRangedPos) {
       const pFrom = detHexToPx(fx.fromX, fx.fromY);
       const pTo = detHexToPx(fx.x, fx.y);
       const fx1 = w / 2 + (pFrom.x - camX), fy1 = h / 2 + (pFrom.y - camY);
       const fx2 = w / 2 + (pTo.x - camX), fy2 = h / 2 + (pTo.y - camY);
-      const dx = fx2 - fx1, dy = fy2 - fy1;
-      const distPx = Math.hypot(dx, dy) || 1;
-      const nx = -dy / distPx, ny = dx / distPx;
-      const curve = Math.min(34, distPx * 0.24);
-      const cx = (fx1 + fx2) / 2 + nx * curve;
-      const cy = (fy1 + fy2) / 2 + ny * curve;
-      const totalDur = (fx.spinMs || 0) + (fx.holdMs || 0) || fx.dur || 600;
-      const prog = Math.max(0, Math.min(1, (performance.now() - fx.start) / totalDur));
-      const tCol = fx.tetherColor || "#f59e0b";
-      ctx.save();
-      ctx.strokeStyle = tCol;
-      ctx.globalAlpha = 0.88;
-      ctx.lineWidth = 3;
-      ctx.setLineDash([6, 4]);
-      ctx.beginPath();
-      ctx.moveTo(fx1, fy1);
-      ctx.quadraticCurveTo(cx, cy, fx2, fy2);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      // Animated chevron traveling along the curve
-      const t = Math.min(0.92, prog * 1.4);
-      const omt = 1 - t;
-      const px = omt * omt * fx1 + 2 * omt * t * cx + t * t * fx2;
-      const py = omt * omt * fy1 + 2 * omt * t * cy + t * t * fy2;
-      const tx = 2 * omt * (cx - fx1) + 2 * t * (fx2 - cx);
-      const ty = 2 * omt * (cy - fy1) + 2 * t * (fy2 - cy);
-      const ang = Math.atan2(ty, tx);
-      ctx.translate(px, py);
-      ctx.rotate(ang);
-      ctx.fillStyle = tCol;
-      ctx.beginPath();
-      ctx.moveTo(7, 0); ctx.lineTo(-5, -5); ctx.lineTo(-2.5, 0); ctx.lineTo(-5, 5);
-      ctx.closePath();
-      ctx.fill();
-      ctx.restore();
-      // Pulsing target ring
-      ctx.save();
-      ctx.strokeStyle = tCol;
-      ctx.globalAlpha = 0.7;
-      ctx.lineWidth = 2.4;
-      ctx.beginPath();
-      ctx.arc(fx2, fy2, DETAIL_R * 0.72, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
+      if (true) {
+        const dx = fx2 - fx1, dy = fy2 - fy1;
+        const distPx = Math.hypot(dx, dy) || 1;
+        const nx = -dy / distPx, ny = dx / distPx;
+        const curve = Math.min(34, distPx * 0.24);
+        const cx = (fx1 + fx2) / 2 + nx * curve;
+        const cy = (fy1 + fy2) / 2 + ny * curve;
+        const totalDur = (fx.spinMs || 0) + (fx.holdMs || 0) || fx.dur || 600;
+        const prog = Math.max(0, Math.min(1, (performance.now() - fx.start) / totalDur));
+        const tCol = fx.tetherColor || "#f59e0b";
+        ctx.save();
+        ctx.strokeStyle = tCol;
+        ctx.globalAlpha = 0.88;
+        ctx.lineWidth = 3;
+        ctx.setLineDash([6, 4]);
+        ctx.beginPath();
+        ctx.moveTo(fx1, fy1);
+        ctx.quadraticCurveTo(cx, cy, fx2, fy2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        // Animated chevron traveling along the curve
+        const t = Math.min(0.92, prog * 1.4);
+        const omt = 1 - t;
+        const px = omt * omt * fx1 + 2 * omt * t * cx + t * t * fx2;
+        const py = omt * omt * fy1 + 2 * omt * t * cy + t * t * fy2;
+        const tx = 2 * omt * (cx - fx1) + 2 * t * (fx2 - cx);
+        const ty = 2 * omt * (cy - fy1) + 2 * t * (fy2 - cy);
+        const ang = Math.atan2(ty, tx);
+        ctx.translate(px, py);
+        ctx.rotate(ang);
+        ctx.fillStyle = tCol;
+        ctx.beginPath();
+        ctx.moveTo(7, 0); ctx.lineTo(-5, -5); ctx.lineTo(-2.5, 0); ctx.lineTo(-5, 5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+        // Pulsing target ring
+        ctx.save();
+        ctx.strokeStyle = tCol;
+        ctx.globalAlpha = 0.7;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.arc(fx2, fy2, DETAIL_R * 0.72, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
     }
     const p = detHexToPx(fx.x, fx.y);
     const sx = w / 2 + (p.x - camX), sy = h / 2 + (p.y - camY);
     ctx.save();
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
     if (fx.kind === "pop") {
+      if (hasCustomStyle && isRangedPos && getCombatFxAnimState(fx, now).phase === "flight") {
+        ctx.restore();
+        return;
+      }
       traceHex(ctx, sx, sy, DETAIL_R - 2);
       ctx.fillStyle = "rgba(9,9,12,0.9)"; ctx.fill(); ctx.strokeStyle = fx.color; ctx.lineWidth = 3; ctx.stroke();
       ctx.font = "900 15px system-ui, sans-serif"; ctx.fillStyle = fx.color; ctx.fillText(fx.text, sx, sy - 4);
@@ -1071,7 +1088,36 @@ export function drawDetailAndCombat(ctx, w, h, overlays = {}) {
   /* ALLY_FORMATION_OVERLAYS */
   if (isCombat && Array.isArray(combat.allies)) {
     for (const a of combat.allies) {
-      if (!a || a.hp <= 0 || a.escaped) continue;
+      if (!a || a.escaped) continue;
+      if (a.hp <= 0) {
+        if (a.pendingRevival) {
+          const ap = detHexToPx(a.x, a.y);
+          const ax = w / 2 + (ap.x - camX), ay = h / 2 + (ap.y - camY);
+          const pulseR = DETAIL_R * (0.68 + 0.08 * Math.sin(now * 0.01));
+          ctx.save();
+          ctx.strokeStyle = "rgba(248, 113, 113, 0.9)";
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(ax, ay, pulseR, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.fillStyle = "rgba(45, 10, 14, 0.88)";
+          ctx.beginPath();
+          ctx.arc(ax, ay, DETAIL_R * 0.46, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = "#fbbf24";
+          ctx.lineWidth = 1.6;
+          ctx.stroke();
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.font = "16px system-ui, sans-serif";
+          ctx.fillText("💀", ax, ay);
+          ctx.font = "800 9.5px system-ui, sans-serif";
+          ctx.fillStyle = "#fde047";
+          ctx.fillText("DOWN", ax, ay + DETAIL_R * 0.72);
+          ctx.restore();
+        }
+        continue;
+      }
       const ap = detHexToPx(a.x, a.y);
       const ax = w / 2 + (ap.x - camX), ay = h / 2 + (ap.y - camY);
       if (combat.allyOrder && combat.allyOrder.allyId === a.id) {
