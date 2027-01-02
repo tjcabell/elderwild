@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { store } from "../static/js/state.js";
 import {
   classifyLandmarkCategory,
+  drawLandmarkIcon,
   classifyDetailPoi,
   isBossPoi,
   isRoamingAquatic,
@@ -53,4 +54,29 @@ test("isBossPoi and isRoamingBeast identify special threats", () => {
   assert.equal(isRoamingAquatic({ name: "Kraken Spawn" }), true);
   assert.equal(isRoamingAquatic({ name: "Highway Bandits" }), false);
   assert.equal(isRoamingAquatic({ name: "Dire Wolves" }), false);
+});
+
+test("home_base landmark category and tiered icon rendering work cleanly", () => {
+  assert.equal(classifyLandmarkCategory({ name: "Hearthstead", kind: "home_base" }), "home_base");
+  let saves = 0, restores = 0;
+  const ctx = {
+    save() { saves++; },
+    restore() { restores++; },
+    translate() {},
+    beginPath() {},
+    closePath() {},
+    moveTo() {},
+    lineTo() {},
+    quadraticCurveTo() {},
+    arc() {},
+    fill() {},
+    stroke() {},
+    fillRect() {},
+    strokeRect() {},
+  };
+  for (const tier of [1, 2, 3]) {
+    drawLandmarkIcon(ctx, 100, 100, "home_base", tier);
+  }
+  assert.equal(saves, 3);
+  assert.equal(restores, 3);
 });

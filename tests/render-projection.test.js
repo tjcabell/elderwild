@@ -6,6 +6,7 @@ import {
   getOwViewMode,
   owTiltY,
   owHexElev,
+  owSkirtPalette,
   owCurvePt,
   owUncurvePt,
   submapCurvePt,
@@ -14,7 +15,7 @@ import {
 } from "../static/js/render-overworld.js";
 import { isCastleFullyLitView, getFireballAnimState, getSnowballAnimState, getCombatFxAnimState } from "../static/js/render-detail.js";
 import { SUPPORTED_COMBAT_FX_STYLES, drawCombatFX } from "../static/js/render-combat-fx.js";
-import { viewState } from "../static/js/world.js";
+import { viewState, BIOME_STYLE, getBiomeFill } from "../static/js/world.js";
 
 test("overworld projection modes, elevation, and globe curve round-trip", () => {
   window.__ewOwViewMode = "hybrid";
@@ -172,4 +173,37 @@ test("all 15 combat FX styles render cleanly in flight, impact, miss, and self-c
   }
   assert.equal(saveDepth, 0, "Expected balanced ctx.save()/ctx.restore()");
   assert.equal(lineDashCalls, 0, "Expected zero setLineDash calls in combat FX");
+});
+
+test("BIOME_STYLE, owSkirtPalette, and getBiomeFill provide distinct palettes and safe patterns", () => {
+  const keyBiomes = ["forest", "meadow", "taiga", "moor", "mtn", "crag", "badlands", "tundra", "river", "lake", "sea", "home_base"];
+  const fills = new Set();
+  for (const k of keyBiomes) {
+    assert.ok(BIOME_STYLE[k]?.fill, `Missing fill for ${k}`);
+    fills.add(BIOME_STYLE[k].fill);
+    const sk = owSkirtPalette(k, true);
+    assert.ok(sk && typeof sk.left === "string" && typeof sk.right === "string", `Invalid skirt palette for ${k}`);
+  }
+  assert.equal(fills.size, keyBiomes.length, "Expected distinct fills across key biomes");
+
+  const noop = () => {};
+  const mockCtx = {
+    createPattern: () => ({ __mockPat: true }),
+    fillRect: noop, strokeRect: noop, beginPath: noop, closePath: noop,
+    moveTo: noop, lineTo: noop, quadraticCurveTo: noop, arc: noop, ellipse: noop,
+    fill: noop, stroke: noop,
+  };
+  const prevDoc = globalThis.document;
+  globalThis.document = {
+    createElement: () => ({ width: 0, height: 0, getContext: () => mockCtx }),
+  };
+  try {
+    for (const k of Object.keys(BIOME_STYLE)) {
+      const fill = getBiomeFill(mockCtx, k);
+      assert.ok(fill, `getBiomeFill returned empty for ${k}`);
+    }
+  } finally {
+    if (prevDoc === undefined) delete globalThis.document;
+    else globalThis.document = prevDoc;
+  }
 });

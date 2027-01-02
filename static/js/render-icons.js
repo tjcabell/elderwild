@@ -14,12 +14,14 @@ export const LANDMARK_META = {
   tower:  { label: "Watchtower",  ring: "#fbbf24", bg: "#1f2430", fg: "#fef08a" },
   camp:   { label: "Camp",        ring: "#fb923c", bg: "#2a1a10", fg: "#ffedd5" },
   dock:   { label: "Crossing",    ring: "#38bdf8", bg: "#0f2438", fg: "#e0f2fe" },
-  grove:  { label: "Sacred Site", ring: "#34d399", bg: "#0d261e", fg: "#d1fae5" }
+  grove:     { label: "Sacred Site", ring: "#34d399", bg: "#0d261e", fg: "#d1fae5" },
+  home_base: { label: "Home Base",   ring: "#10b981", bg: "#062c22", fg: "#d1fae5" }
 };
 
 export function classifyLandmarkCategory(info) {
   const k = String(info?.kind || info?.node?.kind || "").toLowerCase();
   const n = String(info?.name || info?.node?.name || "").toLowerCase();
+  if (k === "home_base") return "home_base";
   if (k === "altar" || k === "shrine" || /\b(altar|shrine|temple|chapel|sanctuary)\b/.test(n)) return "altar";
   if (k === "tower" || /\b(watchtower|watch|tower|spire|beacon)\b/.test(n)) return "tower";
   if (k === "cave" || k === "delve" || /\b(cave|cavern|grotto|mine|barrow|crypt|vault|hollow|delve)\b/.test(n)) return "cave";
@@ -31,8 +33,9 @@ export function classifyLandmarkCategory(info) {
   return "ruin";
 }
 
-export function drawLandmarkIcon(ctx, x, y, category) {
+export function drawLandmarkIcon(ctx, x, y, category, tier = 1) {
   const cat = String(category || "ruin").toLowerCase();
+  const t = Math.max(1, Math.min(3, Number(tier) || 1));
   const ink = "#1c1917";
 
   ctx.save();
@@ -41,10 +44,134 @@ export function drawLandmarkIcon(ctx, x, y, category) {
   ctx.lineJoin = "round";
 
   // Soft parchment halo so borderless landmarks pop cleanly on sepia terrain
-  ctx.shadowColor = "rgba(254, 249, 195, 0.9)";
-  ctx.shadowBlur = 4.5;
+  ctx.shadowColor = cat === "home_base" ? "rgba(52, 211, 153, 0.85)" : "rgba(254, 249, 195, 0.9)";
+  ctx.shadowBlur = cat === "home_base" ? 7 : 4.5;
 
-  if (cat === "town" || cat === "village" || cat === "city") {
+  if (cat === "home_base") {
+    // --- HOME BASE / SETTLEMENT: Tiered Emerald-Gold Flagged Base ---
+    if (t >= 3) {
+      // Tier 3: Warden's Stronghold — twin crenellated turrets, golden crest, glowing hearth arch
+      ctx.fillStyle = "#cbd5e1";
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 1.8;
+      ctx.fillRect(-15, -6, 30, 22);
+      ctx.strokeRect(-15, -6, 30, 22);
+
+      // Left & right turrets
+      ctx.fillStyle = "#e2e8f0";
+      ctx.fillRect(-21, -14, 9, 30);
+      ctx.strokeRect(-21, -14, 9, 30);
+      ctx.fillRect(12, -14, 9, 30);
+      ctx.strokeRect(12, -14, 9, 30);
+
+      // Center keep & peaked golden-emerald roof
+      ctx.fillStyle = "#f1f5f9";
+      ctx.fillRect(-8, -16, 16, 12);
+      ctx.strokeRect(-8, -16, 16, 12);
+      ctx.fillStyle = "#065f46";
+      ctx.beginPath();
+      ctx.moveTo(-11, -16); ctx.lineTo(0, -25); ctx.lineTo(11, -16);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+
+      // Golden crest trim & glowing hearth gate
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = "#facc15";
+      ctx.fillRect(-2, -23, 4, 4);
+      ctx.fillStyle = "#0f172a";
+      ctx.beginPath();
+      ctx.moveTo(-6, 16); ctx.lineTo(-6, 5); ctx.quadraticCurveTo(0, -1, 6, 5); ctx.lineTo(6, 16);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "#fbbf24";
+      ctx.beginPath();
+      ctx.arc(0, 11, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Fluttering emerald-gold banner
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.moveTo(-16.5, -14); ctx.lineTo(-16.5, -26); ctx.stroke();
+      ctx.fillStyle = "#10b981";
+      ctx.beginPath();
+      ctx.moveTo(-16.5, -26); ctx.lineTo(-6, -22.5); ctx.lineTo(-16.5, -19);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+    } else if (t === 2) {
+      // Tier 2: Timber Homestead — larger hall, stone chimney, porch, golden windows
+      ctx.fillStyle = "#f5ebd6";
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 1.8;
+      ctx.fillRect(-15, -3, 30, 19);
+      ctx.strokeRect(-15, -3, 30, 19);
+
+      // Stone chimney
+      ctx.fillStyle = "#94a3b8";
+      ctx.fillRect(6, -18, 5, 11);
+      ctx.strokeRect(6, -18, 5, 11);
+
+      // Steep emerald-trimmed timber roof
+      ctx.fillStyle = "#047857";
+      ctx.beginPath();
+      ctx.moveTo(-18, -3); ctx.lineTo(0, -19); ctx.lineTo(18, -3);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+
+      // Porch overhang
+      ctx.fillStyle = "#92400e";
+      ctx.fillRect(-9, 6, 18, 3);
+      ctx.strokeRect(-9, 6, 18, 3);
+
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = "#451a03";
+      ctx.fillRect(-3.5, 9, 7, 7);
+      ctx.fillStyle = "#fde047";
+      ctx.fillRect(-11.5, 0.5, 4.5, 4.5);
+      ctx.fillRect(7, 0.5, 4.5, 4.5);
+
+      // Emerald-gold pennant
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(-12, -11); ctx.lineTo(-12, -23); ctx.stroke();
+      ctx.fillStyle = "#10b981";
+      ctx.beginPath();
+      ctx.moveTo(-12, -23); ctx.lineTo(-2, -19.5); ctx.lineTo(-12, -16);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+    } else {
+      // Tier 1: Frontier Outpost — timber palisade cabin + hearth glow + emerald flag
+      ctx.fillStyle = "#78350f";
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 1.6;
+      for (const px of [-17, -13, 13, 17]) {
+        ctx.fillRect(px - 2, 3, 4, 13);
+        ctx.strokeRect(px - 2, 3, 4, 13);
+      }
+
+      // Log cabin body
+      ctx.fillStyle = "#b45309";
+      ctx.lineWidth = 1.8;
+      ctx.fillRect(-11, -2, 22, 18);
+      ctx.strokeRect(-11, -2, 22, 18);
+
+      // Emerald-tinted roof
+      ctx.fillStyle = "#065f46";
+      ctx.beginPath();
+      ctx.moveTo(-14, -2); ctx.lineTo(0, -14); ctx.lineTo(14, -2);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = "#451a03";
+      ctx.fillRect(-3.5, 7, 7, 9);
+      ctx.fillStyle = "#fde047";
+      ctx.fillRect(-8.5, 1, 4, 4);
+      ctx.fillRect(4.5, 1, 4, 4);
+
+      // Emerald-gold banner
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(0, -14); ctx.lineTo(0, -24); ctx.stroke();
+      ctx.fillStyle = "#34d399";
+      ctx.beginPath();
+      ctx.moveTo(0, -24); ctx.lineTo(9, -21); ctx.lineTo(0, -18);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+    }
+  } else if (cat === "town" || cat === "village" || cat === "city") {
     // --- TOWN / SETTLEMENT: Clustered pitched-roof cottages with warm windows ---
     // Back left cottage
     ctx.fillStyle = "#e7dcc8";

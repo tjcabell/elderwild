@@ -5,6 +5,11 @@ import {
 } from "./world.js";
 import { getHealAmount, rollVictoryLoot } from "./economy.js";
 import { playDiceSfx, playHealChime, animateOverlayD20 } from "./audio.js";
+import { getWeatherEffects } from "./weather.js";
+
+function _combatWx() {
+  return getWeatherEffects(viewState, combat.arenaContext);
+}
 
 export const combat = {
   active: false,
@@ -68,15 +73,22 @@ export function weaponInfo() {
   const highStrDmg = (!ranged && !wand && !finesse && statScore >= 16) ? 1 : 0;
   const highDexAtk = ((ranged || finesse) && statScore >= 16) ? 1 : 0;
   const highIntDmg = (wand && statScore >= 16) ? 1 : 0;
+  const polishAtk = (store.character?.focusPolish > 0) ? 1 : 0;
+  const wx = _combatWx();
+  const isBowOrSling = Boolean(primary && /\b(bow|shortbow|longbow|sling)\b/i.test(primary) && !wand);
+  const wxAtkDelta = isBowOrSling ? (wx.bowAtkDelta || 0) : 0;
+  const rawRange = (wand ? wx.spellMaxRange : (ranged ? 3 : 1)) + (ranged && !wand && onHigh ? 1 : 0);
+  const finalRange = wand ? wx.spellMaxRange : (ranged ? Math.max(2, rawRange + (wx.rangedRangeDelta || 0)) : 1);
 
   return {
     ranged,
     wand,
+    isBowOrSling,
     dualWield,
     twoHanded,
     stat,
-    range: (wand ? 5 : (ranged ? 3 : 1)) + (ranged && !wand && onHigh ? 1 : 0),
-    atkBonus: statMod + lvl + (onHigh ? 2 : 0) + (dualWield ? 2 : 0) + highDexAtk,
+    range: finalRange,
+    atkBonus: statMod + lvl + (onHigh ? 2 : 0) + (dualWield ? 2 : 0) + highDexAtk + polishAtk + wxAtkDelta,
     baseDmg: Math.max(2, 4 + Math.max(0, statMod) + Math.max(0, lvl) + (twoHanded ? 2 : 0) + highStrDmg + highIntDmg)
   };
 }
@@ -438,13 +450,18 @@ export async function attemptCombatEscape(hooks) {
   combat.turnBusy = true;
   const adj = combat.enemies.some((e) => e.hp > 0 && !e.escaped && distDet(viewState.player, e) === 1);
   const dc = adj ? 13 : 10;
+  const wx = _combatWx();
   const mod = getMod(getEffectiveStat("DEX"));
   const d20 = Math.floor(Math.random() * 20) + 1;
-  const total = d20 + mod;
+  const wxEsc = wx.escapeRollDelta || 0;
+  const total = d20 + mod + wxEsc;
   const ok = d20 === 20 || (d20 !== 1 && total >= dc);
   await pushPopFX(viewState.player.x, viewState.player.y, String(total), ok ? "#5eead4" : "#f87171", ok ? "ESCAPED!" : "BLOCKED!");
   if (ok) finishBattle("escaped", hooks);
-  else runNonPlayerTurns(`Escape failed (${total} vs DC ${dc})`, false, hooks);
+  else {
+    const wxNote = wxEsc ? ` [wx ${wxEsc > 0 ? `+${wxEsc}` : wxEsc}]` : "";
+    runNonPlayerTurns(`Escape failed (${total}${wxNote} vs DC ${dc})`, false, hooks);
+  }
 }
 
 export async function attackEnemyAt(en, hooks) {
@@ -458,8 +475,11 @@ export async function attackEnemyAt(en, hooks) {
     return;
   }
   combat.turnBusy = true;
+  const wx = _combatWx();
+  const distToEn = distDet(viewState.player, en);
+  const fogPen = (w.ranged && !w.wand && distToEn >= 3) ? (wx.fogLongShotAtkDelta || 0) : 0;
   const d20 = Math.floor(Math.random() * 20) + 1;
-  const total = d20 + w.atkBonus;
+  const total = d20 + w.atkBonus + fogPen;
   const hit = d20 === 20 || (d20 !== 1 && total >= unitDefense(en, w.ranged));
   const crit = d20 === 20;
 
@@ -1167,6 +1187,9 @@ export function finishBattle(reason, hooks = {}) {
     if (store.character && (store.character.venomCoating || 0) > 0) {
       store.character.venomCoating = Math.max(0, Number(store.character.venomCoating) - 1);
     }
+    if (store.character && (store.character.focusPolish || 0) > 0) {
+      store.character.focusPolish = Math.max(0, Number(store.character.focusPolish) - 1);
+    }
     if (reason === "victory" && store.character) {
       store.character.stepsSinceCampRest = Math.max(5, Number(store.character.stepsSinceCampRest) || 0);
     }
@@ -1294,10 +1317,11 @@ export async function applyHexHazardOnEnter(unit, x, y, isPlayer, events, hooks)
   const hz = combat.hexEffects.find((h) => h && h.roundsLeft > 0 && h.x === x && h.y === y && h.spellId !== "brick_wall");
   if (!hz) return false;
 
+  const wx = _combatWx();
   const cfg = hz.spellId === "lava"
-    ? { dmg: 4, col: "#f97316", lbl: "LAVA!" }
+    ? { dmg: Math.max(1, 4 + (wx.lavaDmgDelta || 0)), col: "#f97316", lbl: "LAVA!" }
     : hz.spellId === "ice_sheet"
-      ? { dmg: 3, col: "#38bdf8", lbl: "ICE SHEET!" }
+      ? { dmg: Math.max(1, 3 + (wx.iceSheetDmgDelta || 0)), col: "#38bdf8", lbl: "ICE SHEET!" }
       : { dmg: 3, col: "#a3e635", lbl: "GAS CLOUD!" };
 
   if (isPlayer) {
@@ -1373,9 +1397,10 @@ export async function castPlayerSpell(spellId, tx, ty, hooks = {}) {
   const sp = SPELL_BY_ID[spellId];
   if (!sp) return false;
 
+  const wx = _combatWx();
   const dist = distDet(viewState.player, { x: tx, y: ty });
-  if (dist > 5) {
-    hooks.setTicker?.(`${sp.name} out of range (max 5 hexes).`);
+  if (dist > wx.spellMaxRange) {
+    hooks.setTicker?.(`${sp.name} out of range (max ${wx.spellMaxRange} hexes${wx.kind === "fog" ? " in Fog" : ""}).`);
     return false;
   }
   if (dist > 1 && !hasLineOfSight(viewState.player, { x: tx, y: ty })) {
@@ -1473,21 +1498,22 @@ export async function castPlayerSpell(spellId, tx, ty, hooks = {}) {
   combat.allyOrder = null;
     combat.lastControlCast = { spellId: null, targetId: null };
     combat.hexEffects = combat.hexEffects.filter((h) => !(h.x === tx && h.y === ty));
+    const hexRounds = sp.id === "lava" ? (wx.lavaRounds || 2) : 2;
     combat.hexEffects.push({
       id: `hx_${Date.now()}`,
       spellId: sp.id,
       x: tx,
       y: ty,
-      roundsLeft: 2,
+      roundsLeft: hexRounds,
       caster: "player"
     });
-    combat.concentration = { spellId: sp.id, x: tx, y: ty, roundsLeft: 2 };
+    combat.concentration = { spellId: sp.id, x: tx, y: ty, roundsLeft: hexRounds };
     const col = sp.id === "lava" ? "#f97316" : sp.id === "ice_sheet" ? "#38bdf8" : sp.id === "gas_cloud" ? "#a3e635" : "#d6d3d1";
     const hexStyle = sp.id === "lava" ? "hex_lava" : sp.id === "ice_sheet" ? "hex_ice" : sp.id === "gas_cloud" ? "hex_gas" : "hex_wall";
-    await pushPopFX(tx, ty, sp.icon, col, `${sp.name.toUpperCase()} (2r)`, { fromX: viewState.player.x, fromY: viewState.player.y, tetherColor: col, fxStyle: hexStyle, dur: 840, flightMs: 420, isHit: true });
+    await pushPopFX(tx, ty, sp.icon, col, `${sp.name.toUpperCase()} (${hexRounds}r)`, { fromX: viewState.player.x, fromY: viewState.player.y, tetherColor: col, fxStyle: hexStyle, dur: 840, flightMs: 420, isHit: true });
     hooks.syncUI?.();
     const wasSurp = combat.surprise; combat.surprise = false;
-    setTimeout(() => runNonPlayerTurns(`Cast ${sp.name} (Concentrating 2r)`, wasSurp, hooks), 160);
+    setTimeout(() => runNonPlayerTurns(`Cast ${sp.name} (Concentrating ${hexRounds}r)`, wasSurp, hooks), 160);
     return true;
   }
 
@@ -1524,8 +1550,15 @@ export async function castPlayerSpell(spellId, tx, ty, hooks = {}) {
 
     if (sp.id === "snow_ball") {
       en.frozen = 1;
-      note = `Froze ${en.name} (skips next turn)`;
-      await pushPopFX(en.x, en.y, "❄️", "#38bdf8", "FROZEN!", {
+      const snowBonus = wx.snowballBonusDmg || 0;
+      if (snowBonus > 0) {
+        en.hp = Math.max(0, en.hp - snowBonus);
+        if (en.hp <= 0) _awardCombatKillXP(en);
+      }
+      note = snowBonus > 0
+        ? `Froze ${en.name} (-${snowBonus} frost DMG, skips next turn)`
+        : `Froze ${en.name} (skips next turn)`;
+      await pushPopFX(en.x, en.y, snowBonus > 0 ? `-${snowBonus}` : "❄️", "#38bdf8", "FROZEN!", {
         fromX: viewState.player.x,
         fromY: viewState.player.y,
         tetherColor: "#38bdf8",
@@ -1552,9 +1585,10 @@ export async function castPlayerSpell(spellId, tx, ty, hooks = {}) {
       const hit = d20 === 20 || (d20 !== 1 && total >= unitDefense(en, true));
       const crit = d20 === 20;
       if (hit) {
-        const base = Math.max(6, 6 + Math.max(0, intMod) + wandBonus + highIntBonus);
+        const meltBonus = (en.frozen > 0 && (wx.fireVsFrozenBonus || 0) > 0) ? wx.fireVsFrozenBonus : 0;
+        const base = Math.max(1, 6 + Math.max(0, intMod) + wandBonus + highIntBonus + (wx.fireDmgDelta || 0) + meltBonus);
         const dmg = crit ? base + 3 : base;
-        await pushDiceFX(en.x, en.y, { finalTotal: total, label: crit ? "CRIT!" : "FIRE BALL!", dmgText: `-${dmg}`, color: "#fb923c", isHit: true, isCrit: crit, mode: "player", fromX: viewState.player.x, fromY: viewState.player.y, tetherColor: "#f97316", fxStyle: "fireball" });
+        await pushDiceFX(en.x, en.y, { finalTotal: total, label: crit ? "CRIT!" : (meltBonus ? "MELT!" : "FIRE BALL!"), dmgText: `-${dmg}`, color: "#fb923c", isHit: true, isCrit: crit, mode: "player", fromX: viewState.player.x, fromY: viewState.player.y, tetherColor: "#f97316", fxStyle: "fireball" });
         en.hp = Math.max(0, en.hp - dmg);
         if (en.hp <= 0) _awardCombatKillXP(en);
         note = `Fire Ball hit ${en.name} (-${dmg})`;
@@ -1568,7 +1602,7 @@ export async function castPlayerSpell(spellId, tx, ty, hooks = {}) {
       const hit = d20 === 20 || (d20 !== 1 && total >= unitDefense(en, true));
       const crit = d20 === 20;
       if (hit) {
-        const base = Math.max(4, 4 + Math.max(0, intMod) + wandBonus + highIntBonus);
+        const base = Math.max(4, 4 + Math.max(0, intMod) + wandBonus + highIntBonus + (wx.lightningDmgDelta || 0));
         const dmg = crit ? base + 2 : base;
         await pushDiceFX(en.x, en.y, { finalTotal: total, label: crit ? "CRIT!" : "LIGHTNING!", dmgText: `-${dmg}`, color: "#facc15", isHit: true, isCrit: crit, mode: "player", fromX: viewState.player.x, fromY: viewState.player.y, tetherColor: "#facc15", fxStyle: "lightning" });
         en.hp = Math.max(0, en.hp - dmg);

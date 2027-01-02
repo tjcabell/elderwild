@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Elderwild — High Fantasy RPG</title>
-  <link rel="stylesheet" href="/static/styles.css?v=62" />
+  <link rel="stylesheet" href="/static/styles.css?v=63" />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&display=swap" />
 </head>
 <body>
@@ -187,7 +187,7 @@
       <section class="settings-section">
         <div class="settings-section-title">Text &amp; Dialogue Size</div>
         <div class="settings-row">
-          <label for="settings-text-scale">Alden &amp; Pop-Up Text</label>
+          <label for="settings-text-scale">Bramwell &amp; Pop-Up Text</label>
           <input id="settings-text-scale" type="range" min="85" max="135" step="5" value="100" />
           <span id="settings-text-scale-val" class="settings-val">100%</span>
         </div>
@@ -216,7 +216,30 @@
           <button id="settings-sfx-test" type="button" class="hud-btn">Test</button>
         </div>
         <div class="settings-row">
-          <button id="settings-voice-toggle" type="button" class="hud-btn">🗣️ DM / Alden Voice: ON</button>
+          <button id="settings-voice-toggle" type="button" class="hud-btn">🗣️ DM &amp; Bramwell Voice: ON</button>
+        </div>
+      </section>
+
+      <section class="settings-section">
+        <div class="settings-section-title">Bramwell (Chronicler Guide)</div>
+        <div class="settings-row">
+          <label>Pop-Up Frequency</label>
+          <div class="settings-presets">
+            <button type="button" class="hud-btn" data-guide-freq="off">Off (Ask Only)</button>
+            <button type="button" class="hud-btn" data-guide-freq="badge">Badge Only</button>
+            <button type="button" class="hud-btn" data-guide-freq="rare">Rare</button>
+            <button type="button" class="hud-btn" data-guide-freq="occasional">Occasional</button>
+          </div>
+        </div>
+        <div class="settings-row">
+          <label>Topics</label>
+          <div class="settings-topic-grid">
+            <button type="button" class="hud-btn settings-topic-btn" data-guide-topic="tips">🧭 Tips &amp; Tricks</button>
+            <button type="button" class="hud-btn settings-topic-btn" data-guide-topic="lore">📜 World Lore</button>
+            <button type="button" class="hud-btn settings-topic-btn" data-guide-topic="story">📖 Story Hints</button>
+            <button type="button" class="hud-btn settings-topic-btn" data-guide-topic="rumors">🗣️ Rumors</button>
+            <button type="button" class="hud-btn settings-topic-btn" data-guide-topic="alerts">⚠️ Smart Alerts</button>
+          </div>
         </div>
       </section>
 
@@ -259,7 +282,7 @@
     <div id="d20-verdict" class="d20-verdict"></div>
   </div>
 
-  <script type="module" src="/static/js/app.js?v=89"></script>
+  <script type="module" src="/static/js/app.js?v=93"></script>
 
   <div id="noticeboard-modal" class="nb-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="nb-title">
     <div class="nb-sheet">
@@ -278,6 +301,6 @@
       <div id="nb-leads" class="nb-leads"></div>
     </div>
   </div>
-  <script type="module" src="/static/js/alden.js?v=51"></script>
+  <script type="module" src="/static/js/alden.js?v=53"></script>
 </body>
 </html>

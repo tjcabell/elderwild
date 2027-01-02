@@ -282,3 +282,51 @@ test("getAttackFxStyle maps wand, ranged, beast, and melee attackers accurately"
   assert.equal(getAttackFxStyle({ name: "Iron Shortsword", range: 1 }), "melee");
   assert.equal(getAttackFxStyle({ role: "melee", name: "Bandit" }), "melee");
 });
+
+test("weaponInfo applies Rain bow penalty and Fog range limits only outside caves", () => {
+  const prevTpl = viewState.submapTemplate;
+  const prevMode = viewState.mode;
+  const prevCtx = combat.arenaContext;
+  const prevWx = store.atlasState.weather;
+
+  viewState.mode = "combat";
+  viewState.submapTemplate = "wilderness";
+  combat.arenaContext = { sourceMode: "overworld", submapTemplate: "" };
+
+  // Bow in Clear vs Rain vs Fog vs Sheltered Cave
+  store.character = {
+    hp: 12, maxHp: 12,
+    stats: { STR: 10, DEX: 12, CON: 10, INT: 10, WIS: 10, CHA: 10 },
+    slots: { armor: "", leftHand: "", rightHand: "Ash Shortbow", leftRing: "", rightRing: "", charm1: "", charm2: "", backpack: [] }
+  };
+  store.atlasState.weather = { kind: "clear", stepsLeft: 10 };
+  const clearBow = weaponInfo();
+  store.atlasState.weather = { kind: "rain", stepsLeft: 10 };
+  const rainBow = weaponInfo();
+  assert.equal(rainBow.atkBonus, clearBow.atkBonus - 1);
+  assert.equal(rainBow.range, clearBow.range);
+
+  store.atlasState.weather = { kind: "fog", stepsLeft: 10 };
+  const fogBow = weaponInfo();
+  assert.equal(fogBow.range, Math.max(2, clearBow.range - 1));
+
+  // Inside a cave/dungeon, weather has zero effect
+  combat.arenaContext = { sourceMode: "underworld", submapTemplate: "dungeon" };
+  store.atlasState.weather = { kind: "rain", stepsLeft: 10 };
+  assert.equal(weaponInfo().atkBonus, clearBow.atkBonus);
+  store.atlasState.weather = { kind: "fog", stepsLeft: 10 };
+  assert.equal(weaponInfo().range, clearBow.range);
+
+  // Wand range in open-air Fog = 4, Clear = 5, Cave Fog = 5
+  combat.arenaContext = { sourceMode: "overworld", submapTemplate: "" };
+  store.character.slots.rightHand = "Ash Wand";
+  store.atlasState.weather = { kind: "fog", stepsLeft: 10 };
+  assert.equal(weaponInfo().range, 4);
+  store.atlasState.weather = { kind: "clear", stepsLeft: 10 };
+  assert.equal(weaponInfo().range, 5);
+
+  viewState.mode = prevMode;
+  viewState.submapTemplate = prevTpl;
+  combat.arenaContext = prevCtx;
+  store.atlasState.weather = prevWx || { kind: "clear", stepsLeft: 14 };
+});

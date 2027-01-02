@@ -3087,6 +3087,20 @@ body.ew-strip-open #ticker {
   border-color: #facc15;
   color: #fef08a;
 }
+.settings-topic-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  flex: 1 1 220px;
+}
+.settings-topic-btn.active {
+  background: rgba(16, 185, 129, 0.22);
+  border-color: #34d399;
+  color: #d1fae5;
+}
+.settings-topic-btn:not(.active) {
+  opacity: 0.58;
+}
 .settings-preview {
   padding: 0.65rem 0.8rem;
   border-radius: 8px;

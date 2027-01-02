@@ -1,6 +1,7 @@
 import { store, getCopper, setCopper, fmtGP, fmtCoinsShort, esc, MAX_COMPANIONS, getMaxCompanions, parseItemBonus, saveState, awardXP, hasPerk, parseStackItem, formatStackItem, addItemToBackpack, consumeBackpackOne, countBackpackItem, consumeNamedBackpackItem, getAlignmentInfo, adjustAlignment, createChapterGate, ensureChapterGate, getStoryStallMeta, resetChapterStall, STORY_STALL_GRACE_STEPS, advanceStoryChapter, recordChapterChecklistProgress, ensureCompanionFields, adjustCompanionLoyalty, getCompanionLeaveChance, restorePlayerSoak } from "./state.js";
 import { playCoinClink, playHealChime } from "./audio.js";
 import { spawnHiddenLandmarkAt, compassBearing, axialDist, fmtMiles, wrapQ, viewState } from "./world.js";
+import { getWeatherEffects } from "./weather.js";
 
 export const SHOP_CATALOGS = {
   castle_armory: {
@@ -2463,7 +2464,9 @@ export function renderCampHTML() {
   const steps = typeof c.stepsSinceCampRest === "number" ? c.stepsSinceCampRest : 5;
   const stepsNeeded = Math.max(0, 5 - steps);
   const canRest = !st.restedThisCamp && stepsNeeded === 0;
-  const restHeal = st.watchfireLit ? 6 : 3;
+  const _campWx = getWeatherEffects({ mode: "explore", submapTemplate: "camp" });
+  const _wxPen = st.watchfireLit ? 0 : (_campWx.campRestPenalty || 0);
+  const restHeal = Math.max(1, (st.watchfireLit ? 6 : 3) - _wxPen);
 
   const hpPill = `HP ${c.hp}/${c.maxHp}`;
   const buffChips = [];
@@ -2483,15 +2486,18 @@ export function renderCampHTML() {
     const riskNote = riskPct === 0
       ? (st.watchfireLit ? " Watchfire blocks ambushes!" : (st.ambushCleared ? " Area secured — no ambush risk." : " Quiet ground — 0% ambush risk."))
       : ` Ambush risk: ${riskPct}%.`;
+    const wxNote = _wxPen > 0
+      ? ` ${(_campWx.kind === "snow" ? "Deep snow" : "Rain")} reduces rest by -1 HP (light Watchfire or wear Watchman's Cloak to negate).`
+      : "";
     const restStatusText = st.restedThisCamp
       ? "You have already rested at this camp. Craft supplies or Break Camp to continue."
       : (stepsNeeded > 0
           ? `Rest on cooldown — travel ${stepsNeeded} more hex${stepsNeeded === 1 ? "" : "es"} (or win a battle) before resting again.`
           : (c.poisoned
-              ? `Restores +${Math.max(0, restHeal - 1)} HP net (+${restHeal} rest, -1 poison) to you and +${restHeal} HP to companions.${riskNote}`
+              ? `Restores +${Math.max(0, restHeal - 1)} HP net (+${restHeal} rest, -1 poison) to you and +${restHeal} HP to companions.${riskNote}${wxNote}`
               : (allFullHp
-                  ? `Already at full HP — resting still refreshes camp status and armor soak.${riskNote}`
-                  : `Restores +${restHeal} HP to you and companions.${riskNote}`)));
+                  ? `Already at full HP — resting still refreshes camp status and armor soak.${riskNote}${wxNote}`
+                  : `Restores +${restHeal} HP to you and companions.${riskNote}${wxNote}`)));
 
     const restBtnLabel = st.restedThisCamp
       ? "Rested ✓"

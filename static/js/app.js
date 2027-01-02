@@ -94,10 +94,19 @@ import {
 import { shopUI, buyShopItem, sellPackItem, hireMercenary, collectPendingCoins, renderShopHTML, getHealAmount, acceptTavernContract, turnInContract, getCompanionUpkeep, tickCompanionOverworld, setElderHallTab, acceptElderCharter, claimElderCharter, buyCartographerChart, checkElderCharterProgress, turnInMedallions, useTreasureMap, rollVictoryLoot, detectVenue, syncCaravanStock, turnInChapterGate, completeDeliveryQuest, enrichMercCard, renderMercPortraitSVG, sellAllVendorItems, craftCampRecipe, useCampSupplySlot } from "./economy.js";
 import { sendTurn } from "./dm.js";
 import { extractDebtItemName, _removeDebtItem, getDebtLead, createResurrectionDebtContract, ensureResurrectionDebtContract, drawResurrectionDebtTracker } from "./resurrection-debt.js";
-import { campFadeTransition, buildCampgroundScene, pickCampAmbushEnemies, drawCampgroundOverlay } from "./campground.js";
+import { campFadeTransition, buildCampgroundScene, buildHomeBaseScene, pickCampAmbushEnemies, drawCampgroundOverlay } from "./campground.js";
+import {
+  homeBaseUI, getHomeBase, getHomeBaseTierDef, syncHomeBaseNode, isPlayerAtHomeBase,
+  canRespawnAtHomeBase, canFoundHomeBaseAt, foundOrUnpackHomeBase, packUpHomeBaseInPerson,
+  upgradeHomeBaseTier, renameHomeBase, toggleHomeBaseRespawn, depositPackSlotToStash,
+  withdrawStashSlotToPack, stashAllCraftingMats, depositCopperToVault, withdrawCopperFromVault,
+  stationCompanionAtHome, recallCompanionFromHome, restAtHomeBase, craftHomeBaseRecipe,
+  useHomeBaseSupplySlot, sellPackSlotAtHomeBase, sellAllJunkAtHomeBase, renderHomeBaseHTML
+} from "./homebase.js";
 import { openNoticeboardModal, closeNoticeboardModal, openAlignmentModal } from "./ui-modals.js";
 import { initXpAndHudSystems } from "./ui-xp-hud.js";
 import { traceHex, getOwViewMode, owTiltY, owUncurvePt, submapUncurvePt, traceOwHex25D, tickOverworldWeatherVisual, recordSnowTrackStep, drawOverworld } from "./render-overworld.js";
+import { getWeatherEffects } from "./weather.js";
 import { isCastleFullyLitView, drawDetailAndCombat } from "./render-detail.js";
 import { LANDMARK_META, classifyLandmarkCategory, drawLandmarkIcon, DETAIL_POI_META, classifyDetailPoi, isBossPoi, drawBossPoiIcon, drawDetailPoiIcon, isRoamingBeast, drawRoamingEnemyIcon, drawPlayerToken, classifyCombatRole, drawCombatUnitToken, classifyNpcFigurine, drawFigurineToken } from "./render-icons.js";
 import { animateOverlayD20, playCoinClink, playHealChime, playDiceSfx, speakDM, toggleVoice, repeatDMVoice, isVoiceMuted, playStepSfx, syncLocationMusic, toggleMusic, isMusicMuted, getMusicVolume, setMusicVolume, getSfxVolume, setSfxVolume, isSfxMuted, toggleSfx } from "./audio.js";
@@ -197,14 +206,16 @@ function closeDrawerIfEmpty() {
 }
 
 function showYouDiedOverlay(onDone) {
+  const hb = canRespawnAtHomeBase() ? getHomeBase() : null;
+  const subTxt = hb ? `Carried back to ${esc(hb.name)}...` : "Carried back to Aldervale...";
   let el = document.getElementById("death-overlay");
   if (!el) {
     el = document.createElement("div");
     el.id = "death-overlay";
     el.className = "death-overlay";
-    el.innerHTML = `<div class="death-band"><div class="death-title">YOU DIED</div><div class="death-sub">Carried back to Aldervale...</div></div>`;
     document.body.appendChild(el);
   }
+  el.innerHTML = `<div class="death-band"><div class="death-title">YOU DIED</div><div class="death-sub">${subTxt}</div></div>`;
   requestAnimationFrame(() => el.classList.add("show"));
   setTimeout(() => {
     try { onDone?.(); } finally {
@@ -231,6 +242,26 @@ function triggerRevive() {
 function _executeRevive() {
   const c = store.character;
   if (!c) return;
+  if (canRespawnAtHomeBase()) {
+    const hb = getHomeBase();
+    const curCopper = getCopper();
+    const lost = Math.floor(curCopper * 0.25);
+    setCopper(curCopper - lost);
+    c.hp = c.maxHp;
+    c.poisoned = false;
+    c.ward = null;
+    if (typeof restorePlayerSoak === "function") restorePlayerSoak(999, c);
+    store.atlasState.currentNodeId = "home_base";
+    store.atlasState.playerPos = { q: wrapQ(hb.q), r: hb.r };
+    store.encounterLocked = false;
+    if (typeof calmOverworldChasers === "function") calmOverworldChasers();
+    saveState();
+    const arrMsg = `🏡 Sanctuary Respawn at ${hb.name}! Lost ${fmtGP(lost)} from your purse (Strongbox safe, no Resurrection Debt).`;
+    void enterHomeBase({ skipFade: true, arrivalMsg: arrMsg });
+    if (typeof flashNotice === "function") flashNotice(arrMsg, 4600);
+    if (typeof setTicker === "function") setTicker(arrMsg);
+    return;
+  }
   const curCopper = getCopper();
   const lost = Math.floor(curCopper / 2);
   setCopper(curCopper - lost);
@@ -410,14 +441,24 @@ function syncHUD() {
         }
         nodes.sort((a, b) => a.d - b.d);
         const top = nodes.slice(0, 6);
+        const hb = getHomeBase();
+        const hbPill = (hb && !hb.packed && typeof hb.q === "number" && typeof hb.r === "number")
+          ? (() => {
+              const hbd = axialDist(pos, { q: hb.q, r: hb.r });
+              const active = cur && cur.id === "home_base";
+              return `<button type="button" class="mini-btn" data-compass-town="1" data-id="home_base" data-q="${hb.q}" data-r="${hb.r}" data-name="${esc(hb.name)}" style="border-radius:999px;font-size:0.75rem;padding:0.28rem 0.6rem;border-color:#34d399;color:#d1fae5;${active ? "background:#059669;color:#fff;border-color:#6ee7b7;" : "background:rgba(6,44,34,0.85);"}">🏠 ${esc(hb.name)} (${hbd})</button>`;
+            })()
+          : ((hb && hb.packed)
+            ? `<span style="border-radius:999px;font-size:0.72rem;padding:0.25rem 0.55rem;border:1px dashed #fbbf24;color:#fde68a;background:rgba(120,53,15,0.35);">📦 ${esc(hb.name)} (Packed)</span>`
+            : "");
         const pills = top.length
           ? top.map((n) => {
-              const active = cur && cur.targetQ === n.q && cur.targetR === n.r;
+              const active = cur && cur.targetQ === n.q && cur.targetR === n.r && cur.id !== "home_base";
               return `<button type="button" class="mini-btn" data-compass-town="1" data-q="${n.q}" data-r="${n.r}" data-name="${esc(n.name)}" style="border-radius:999px;font-size:0.75rem;padding:0.28rem 0.6rem;${active ? "background:#0284c7;color:#fff;border-color:#7dd3fc;" : ""}">🧭 ${esc(n.name)} (${n.d})</button>`;
             }).join("")
           : `<span style="font-size:0.78rem;opacity:0.75;">No towns discovered yet.</span>`;
         const clr = (cur || getTrackedLead()) ? `<button type="button" class="mini-btn drop" data-compass-clear="1" style="border-radius:999px;font-size:0.72rem;padding:0.25rem 0.55rem;">Clear</button>` : "";
-        pop.innerHTML = `<div style="display:flex;flex-wrap:wrap;gap:0.35rem;align-items:center;">${pills}${clr}</div>`;
+        pop.innerHTML = `<div style="display:flex;flex-wrap:wrap;gap:0.35rem;align-items:center;">${hbPill}${pills}${clr}</div>`;
       }
     } else if (compassBtn) {
       compassBtn.style.display = "none";
@@ -430,7 +471,57 @@ function syncHUD() {
   }
 
   const usedPack = c.slots.backpack.filter(Boolean).length;
-  $("btn-loadout").textContent = `🎒 Loadout (${usedPack}/10)`;
+  const loadoutBtn = $("btn-loadout");
+  loadoutBtn.textContent = `🎒 Loadout (${usedPack}/10)`;
+
+  let hbHudBtn = $("btn-overworld-homebase");
+  if (!hbHudBtn && loadoutBtn && loadoutBtn.parentElement) {
+    hbHudBtn = document.createElement("button");
+    hbHudBtn.id = "btn-overworld-homebase";
+    hbHudBtn.type = "button";
+    hbHudBtn.className = "hud-btn hidden";
+    hbHudBtn.addEventListener("click", () => {
+      if (isPlayerAtHomeBase()) {
+        void enterHomeBase();
+      } else {
+        void triggerFoundOrUnpackHomeBase();
+      }
+    });
+    loadoutBtn.parentElement.insertBefore(hbHudBtn, loadoutBtn);
+  }
+  if (hbHudBtn) {
+    if (viewState.mode === "overworld" && !combat.active) {
+      const hb = getHomeBase();
+      const pos = store.atlasState?.playerPos || { q: 0, r: 0 };
+      if (isPlayerAtHomeBase() && hb) {
+        hbHudBtn.textContent = `🏡 Enter ${hb.name}`;
+        hbHudBtn.disabled = false;
+        hbHudBtn.title = `Enter your Tier ${hb.tier} home settlement`;
+        hbHudBtn.style.borderColor = "#34d399";
+        hbHudBtn.style.color = "#d1fae5";
+        hbHudBtn.classList.remove("hidden");
+      } else if (hb && hb.packed) {
+        const chk = canFoundHomeBaseAt(pos.q, pos.r);
+        hbHudBtn.textContent = `📦 Unpack ${hb.name}`;
+        hbHudBtn.disabled = !chk.ok;
+        hbHudBtn.title = chk.ok ? "Unpack your settlement here for free" : chk.reason;
+        hbHudBtn.style.borderColor = "#fbbf24";
+        hbHudBtn.style.color = "#fef3c7";
+        hbHudBtn.classList.remove("hidden");
+      } else if (!hb && canFoundHomeBaseAt(pos.q, pos.r).ok) {
+        hbHudBtn.textContent = "🏡 Found Base";
+        hbHudBtn.disabled = false;
+        hbHudBtn.title = "Found your home settlement here (free)";
+        hbHudBtn.style.borderColor = "#34d399";
+        hbHudBtn.style.color = "#d1fae5";
+        hbHudBtn.classList.remove("hidden");
+      } else {
+        hbHudBtn.classList.add("hidden");
+      }
+    } else {
+      hbHudBtn.classList.add("hidden");
+    }
+  }
 
   const enterBtn = $("btn-enter");
   const combatBar = $("combat-bar");
@@ -904,9 +995,9 @@ function renderDrawer(pendingText = "", isNewScene = false) {
   const trEl = $("transport-strip");
   if (trEl) { trEl.className = "hidden"; trEl.innerHTML = ""; }
 
-  // Standardized Shop Panel
+  // Standardized Shop / Home Base Panel
   const shopEl = $("shop-panel");
-  const shopHtml = renderShopHTML();
+  const shopHtml = store.activeVenue === "homebase" ? renderHomeBaseHTML() : renderShopHTML();
   if (shopHtml) {
     shopEl.className = "";
     shopEl.innerHTML = shopHtml;
@@ -917,7 +1008,7 @@ function renderDrawer(pendingText = "", isNewScene = false) {
     if ((viewState.mode === "overworld" || combat.active) && store.activeVenue) {
       store.activeVenue = null;
     }
-    const isCampVenue = Boolean(viewState.isCampScene && !combat.active && store.activeVenue === "camp");
+    const isCampVenue = Boolean(viewState.isCampScene && !combat.active && (store.activeVenue === "camp" || store.activeVenue === "homebase"));
     const isShopOnly = Boolean((inTownMap || isCampVenue) && shopHtml && store.activeVenue);
     const hideIds = [
       "latest-exchange", "history-log", "npc-lead-bar",
@@ -1294,6 +1385,7 @@ function renderLoadoutModal() {
   ];
   if (c.poisoned) statusPills.push(`<span class="lo-pill poison">☠️ Poisoned</span>`);
   if ((c.venomCoating || 0) > 0) statusPills.push(`<span class="lo-pill buff">🗡️ Venom +2 DMG</span>`);
+  if ((c.focusPolish || 0) > 0) statusPills.push(`<span class="lo-pill buff">⚔️ Polished +1 ATK</span>`);
   if (c.ward && c.ward.hits > 0) statusPills.push(`<span class="lo-pill buff">🛡️ Ward ${c.ward.soak} (${c.ward.hits}h)</span>`);
   if ((c.tallowOil || 0) > 0) statusPills.push(`<span class="lo-pill buff">🛢️ Tallow +2 Lock</span>`);
 
@@ -1662,6 +1754,11 @@ function stepOverworldTo(hit) {
       info.node.status = "visited";
       store.atlasState.currentNodeId = info.node.id;
     }
+    if (info.node?.kind === "home_base") {
+      calmOverworldChasers();
+      void enterHomeBase({ wasMounted: Boolean(tr && tr.mode === "foot" && tr.parkedHorse && wrapQ(tr.parkedHorse.q) === wrapQ(fromHex.q) && tr.parkedHorse.r === fromHex.r) });
+      return;
+    }
     void runMapFadeTransition(() => {
       clearStoryAndActionsPanel("enter_detail"); openDetailMap(1, hit, fromHex);
       checkTownGuardHostilityOnEntry();
@@ -1787,6 +1884,7 @@ function stepOverworldTo(hit) {
 
   const isBoatNow = tr.mode === "boat";
   const isHorseNow = tr.mode === "horse";
+  const _owWx = getWeatherEffects({ mode: "overworld" });
   if (wKind !== "none") {
     if (!isBoatNow) {
       const dur = wKind === "ford" ? 350 : 1350;
@@ -1795,6 +1893,8 @@ function stepOverworldTo(hit) {
     }
   } else if (isMountainTerrain(info) && !isHorseNow) {
     triggerStepTrudge(pos, hit, 680, "#fb923c");
+  } else if (!isHorseNow && !info?.isLandmark && !isRoadHex(hit.q, hit.r) && _owWx.offroadTrudgeMs > 0) {
+    triggerStepTrudge(pos, hit, _owWx.offroadTrudgeMs, _owWx.offroadTrudgeColor, _owWx.offroadTrudgeLabel);
   }
 
   store.atlasState.playerPos = { q: hit.q, r: hit.r };
@@ -1802,7 +1902,7 @@ function stepOverworldTo(hit) {
   store.encounterHexKey = null;
   store.activeVenue = null;
   clearActiveInterlocutor();
-  revealOverworldAround(hit.q, hit.r, 2);
+  revealOverworldAround(hit.q, hit.r, _owWx.overworldRevealRadius);
   saveState();
   updateCameraTarget(false);
   if (drawerOpen) setDrawerOpen(false);
@@ -2519,6 +2619,11 @@ function handleGlobalEscape() {
     townPop.style.display = "none";
     return;
   }
+  const wxPop = document.getElementById("ew-weather-popover");
+  if (wxPop && wxPop.style.display && wxPop.style.display !== "none") {
+    wxPop.style.display = "none";
+    return;
+  }
   const worldMapModal = document.getElementById("ew-worldmap-modal");
   if (worldMapModal && worldMapModal.classList.contains("open")) {
     window.closeElderwildWorldMap?.();
@@ -2596,7 +2701,14 @@ window.addEventListener("keydown", (ev) => {
     return;
   }
   if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
-  if (ev.key === "Tab") { ev.preventDefault(); setDrawerOpen(!drawerOpen); return; }
+  if (ev.key === "Tab") {
+    ev.preventDefault();
+    if (!drawerOpen && viewState.isCampScene && viewState.campData?.isHomeBase) {
+      store.activeVenue = "homebase";
+    }
+    setDrawerOpen(!drawerOpen);
+    return;
+  }
 
   // Space closes an open Story drawer (unless focused on a button)
   if ((ev.key === " " || ev.code === "Space") && tag !== "BUTTON") {
@@ -3079,12 +3191,20 @@ document.addEventListener("click", async (ev) => {
   const townBtn = t.closest("[data-compass-town]");
   if (townBtn) {
     const q = Number(townBtn.dataset.q), r = Number(townBtn.dataset.r);
+    const id = townBtn.dataset.id || `town_${q}_${r}`;
     const name = townBtn.dataset.name || "Settlement";
     const cur = store.compassTarget;
     if (cur && cur.targetQ === q && cur.targetR === r) {
       setCompassTarget(null);
     } else {
-      setCompassTarget({ id: `town_${q}_${r}`, kind: "town", text: `🧭 ${name}`, targetQ: q, targetR: r, tracked: true });
+      setCompassTarget({
+        id,
+        kind: id === "home_base" ? "home_base" : "town",
+        text: id === "home_base" ? `🏠 ${name}` : `🧭 ${name}`,
+        targetQ: q,
+        targetR: r,
+        tracked: true
+      });
     }
     const pop = document.getElementById("town-compass-popover");
     if (pop) pop.style.display = "none";
@@ -3156,6 +3276,109 @@ document.addEventListener("click", async (ev) => {
   if (campUseBtn) {
     useCampSupplySlot(Number(campUseBtn.dataset.campUse));
     syncUI();
+    return;
+  }
+  const hbTabBtn = t.closest("[data-hb-tab]");
+  if (hbTabBtn) {
+    homeBaseUI.tab = hbTabBtn.dataset.hbTab || "hearth";
+    homeBaseUI.msg = "";
+    homeBaseUI.confirmPack = false;
+    syncUI();
+    return;
+  }
+  if (t.closest("[data-hb-rest]")) {
+    const res = restAtHomeBase();
+    if (res.ok) {
+      const hb = getHomeBase();
+      if (viewState.campData?.isHomeBase && hb) {
+        viewState.campData.healed = true;
+        viewState.campData.companions = [...(store.character?.companions || []), ...(hb.garrison || [])]
+          .filter(Boolean)
+          .map((cm, idx) => ({ ...cm, id: `hb_ally_${idx}`, x: viewState.campData.companions?.[idx]?.x ?? 7, y: viewState.campData.companions?.[idx]?.y ?? 4 }));
+      }
+      flashNotice(res.msg, 3400);
+    }
+    syncUI();
+    return;
+  }
+  if (t.closest("[data-hb-leave]")) { void leaveHomeBase(); return; }
+  const hbDepBtn = t.closest("[data-hb-deposit]");
+  if (hbDepBtn) { depositPackSlotToStash(Number(hbDepBtn.dataset.hbDeposit)); syncUI(); return; }
+  const hbWdBtn = t.closest("[data-hb-withdraw]");
+  if (hbWdBtn) { withdrawStashSlotToPack(Number(hbWdBtn.dataset.hbWithdraw)); syncUI(); return; }
+  if (t.closest("[data-hb-stash-mats]")) { stashAllCraftingMats(); syncUI(); return; }
+  const hbVaultDep = t.closest("[data-hb-vault-dep]");
+  if (hbVaultDep) {
+    const val = hbVaultDep.dataset.hbVaultDep;
+    depositCopperToVault(val === "all" ? "all" : Number(val));
+    syncUI();
+    return;
+  }
+  const hbVaultWd = t.closest("[data-hb-vault-wd]");
+  if (hbVaultWd) {
+    const val = hbVaultWd.dataset.hbVaultWd;
+    withdrawCopperFromVault(val === "all" ? "all" : Number(val));
+    syncUI();
+    return;
+  }
+  const hbCraftBtn = t.closest("[data-hb-craft]");
+  if (hbCraftBtn) { craftHomeBaseRecipe(hbCraftBtn.dataset.hbCraft); syncUI(); return; }
+  const hbUseBtn = t.closest("[data-hb-use]");
+  if (hbUseBtn) { useHomeBaseSupplySlot(Number(hbUseBtn.dataset.hbUse)); syncUI(); return; }
+  const hbStationBtn = t.closest("[data-hb-station]");
+  if (hbStationBtn) {
+    const res = stationCompanionAtHome(Number(hbStationBtn.dataset.hbStation));
+    if (res.ok && viewState.campData?.isHomeBase) {
+      const pos = store.atlasState?.playerPos || { q: 0, r: 0 };
+      buildHomeBaseScene(pos, getHomeBase());
+    }
+    syncUI();
+    return;
+  }
+  const hbRecallBtn = t.closest("[data-hb-recall]");
+  if (hbRecallBtn) {
+    const res = recallCompanionFromHome(Number(hbRecallBtn.dataset.hbRecall));
+    if (res.ok && viewState.campData?.isHomeBase) {
+      const pos = store.atlasState?.playerPos || { q: 0, r: 0 };
+      buildHomeBaseScene(pos, getHomeBase());
+    }
+    syncUI();
+    return;
+  }
+  const hbSellBtn = t.closest("[data-hb-sell]");
+  if (hbSellBtn) { sellPackSlotAtHomeBase(Number(hbSellBtn.dataset.hbSell)); syncUI(); return; }
+  if (t.closest("[data-hb-sell-all]")) { sellAllJunkAtHomeBase(); syncUI(); return; }
+  if (t.closest("[data-hb-upgrade]")) {
+    const res = upgradeHomeBaseTier();
+    if (res.ok) {
+      const hb = getHomeBase();
+      if (viewState.campData?.isHomeBase && hb) viewState.campData.tier = hb.tier;
+      flashNotice(res.msg, 3800);
+    }
+    syncUI();
+    return;
+  }
+  if (t.closest("[data-hb-rename]")) {
+    const inp = document.getElementById("hb-rename-input");
+    const res = renameHomeBase(inp ? inp.value : "");
+    if (res.ok && viewState.campData?.isHomeBase) {
+      viewState.campData.name = res.name;
+      viewState.submapTitle = res.name;
+    }
+    syncUI();
+    return;
+  }
+  if (t.closest("[data-hb-respawn-toggle]")) { toggleHomeBaseRespawn(); syncUI(); return; }
+  if (t.closest("[data-hb-pack-arm]")) { homeBaseUI.confirmPack = true; syncUI(); return; }
+  if (t.closest("[data-hb-pack-cancel]")) { homeBaseUI.confirmPack = false; syncUI(); return; }
+  if (t.closest("[data-hb-pack-confirm]")) {
+    const res = packUpHomeBaseInPerson();
+    if (res.ok) {
+      flashNotice(res.msg, 4200);
+      await leaveHomeBase({ packed: true });
+    } else {
+      syncUI();
+    }
     return;
   }
   const qaBtn = t.closest("[data-qa]");
@@ -3456,7 +3679,12 @@ $("btn-loadout").onclick = () => { renderLoadoutModal(); $("loadout-modal").clas
 $("btn-close-loadout").onclick = () => $("loadout-modal").classList.add("hidden");
 $("btn-leads").onclick = () => $("leads-pop").classList.toggle("hidden");
 $("btn-leads-close").onclick = () => $("leads-pop").classList.add("hidden");
-$("btn-drawer").onclick = () => setDrawerOpen(!drawerOpen);
+$("btn-drawer").onclick = () => {
+  if (!drawerOpen && viewState.isCampScene && viewState.campData?.isHomeBase) {
+    store.activeVenue = "homebase";
+  }
+  setDrawerOpen(!drawerOpen);
+};
 $("btn-tuck").onclick = () => setDrawerOpen(false);
 $("btn-menu").onclick = (e) => { e.stopPropagation(); $("menu-pop").classList.toggle("hidden"); };
 $("btn-voice").onclick = () => {
@@ -3525,9 +3753,19 @@ function applySettingsToDOM(settings = getSettings()) {
 
   const vOn = !isVoiceMuted();
   const sVoice = $("settings-voice-toggle");
-  if (sVoice) sVoice.textContent = `🗣️ DM / Alden Voice: ${vOn ? "ON" : "OFF"}`;
+  if (sVoice) sVoice.textContent = `🗣️ DM & Bramwell Voice: ${vOn ? "ON" : "OFF"}`;
   const hudVoice = $("btn-voice");
   if (hudVoice) hudVoice.textContent = `DM Voice: ${vOn ? "ON" : "OFF"}`;
+
+  const gFreq = settings.guideFrequency || "rare";
+  document.querySelectorAll("[data-guide-freq]").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.guideFreq === gFreq);
+  });
+  const gTopics = settings.guideTopics || { tips: true, lore: true, story: true, rumors: true, alerts: true };
+  document.querySelectorAll("[data-guide-topic]").forEach((btn) => {
+    const key = btn.dataset.guideTopic;
+    btn.classList.toggle("active", Boolean(gTopics[key]));
+  });
 
   document.querySelectorAll("[data-move-scheme]").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.moveScheme === settings.moveScheme);
@@ -3585,6 +3823,24 @@ $("settings-voice-toggle")?.addEventListener("click", () => {
   toggleVoice();
   applySettingsToDOM();
 });
+document.querySelectorAll("[data-guide-freq]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const next = saveSettings({ guideFrequency: btn.dataset.guideFreq || "rare" });
+    applySettingsToDOM(next);
+    window.dispatchEvent(new CustomEvent("elderwild-settings-changed"));
+  });
+});
+document.querySelectorAll("[data-guide-topic]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const key = btn.dataset.guideTopic;
+    if (!key) return;
+    const cur = getSettings();
+    const nextVal = !Boolean(cur.guideTopics?.[key]);
+    const next = saveSettings({ guideTopics: { [key]: nextVal } });
+    applySettingsToDOM(next);
+    window.dispatchEvent(new CustomEvent("elderwild-settings-changed"));
+  });
+});
 document.querySelectorAll("[data-move-scheme]").forEach((btn) => {
   btn.addEventListener("click", () => {
     const next = saveSettings({ moveScheme: btn.dataset.moveScheme === "wasd" ? "wasd" : "qea" });
@@ -3594,7 +3850,12 @@ document.querySelectorAll("[data-move-scheme]").forEach((btn) => {
   });
 });
 $("btn-settings-reset")?.addEventListener("click", () => {
-  const next = saveSettings({ textScale: 1.0, moveScheme: "qea" });
+  const next = saveSettings({
+    textScale: 1.0,
+    moveScheme: "qea",
+    guideFrequency: "rare",
+    guideTopics: { tips: true, lore: true, story: true, rumors: true, alerts: true }
+  });
   wasdAltState.northNext = 0;
   wasdAltState.southNext = 0;
   setMusicVolume(0.28);
@@ -3602,6 +3863,7 @@ $("btn-settings-reset")?.addEventListener("click", () => {
   if (isMusicMuted()) toggleMusic();
   if (isSfxMuted()) toggleSfx();
   applySettingsToDOM(next);
+  window.dispatchEvent(new CustomEvent("elderwild-settings-changed"));
 });
 applySettingsToDOM();
 $("btn-reset").onclick = () => {
@@ -3762,9 +4024,14 @@ function enterGame({ freshStart = false } = {}) {
     return;
   }
   const pos = store.atlasState.playerPos || { q: 0, r: 0 };
+  syncHomeBaseNode();
   revealOverworldAround(pos.q, pos.r, 2);
   ensureOverworldRoamingEnemies();
   const startInfo = getOverworldHexInfo(pos.q, pos.r);
+  if (startInfo.isLandmark && startInfo.node?.kind === "home_base") {
+    void enterHomeBase({ skipFade: true });
+    return;
+  }
   if (startInfo.isLandmark) {
     clearStoryAndActionsPanel("enter_detail_pos"); openDetailMap(1, pos, null);
   checkTownGuardHostilityOnEntry();
@@ -4209,7 +4476,7 @@ function isCivilizedNode(node) {
   if (!node) return false;
   const k = String(node.kind || "").toLowerCase();
   const n = String(node.name || "").toLowerCase();
-  return ["town", "settlement", "village", "city", "keep", "castle", "fort", "elder_hall"].includes(k)
+  return ["town", "settlement", "village", "city", "keep", "castle", "fort", "elder_hall", "home_base"].includes(k)
     || /\b(aldervale|town|village|stead|keep|castle|fort|citadel|elder\s+hall|hamlet|hold)\b/i.test(n);
 }
 
@@ -4227,8 +4494,10 @@ function getNearestCivilizedHexDist(pos) {
 
 function isOnCivilizedLandmark() {
   const pos = store.atlasState?.playerPos || { q: 0, r: 0 };
-  const key = `${pos.q},${pos.r}`;
-  const node = store.atlasState?.nodes?.[key];
+  const wq = wrapQ(pos.q);
+  const node = Object.values(store.atlasState?.nodes || {}).find(
+    (n) => n && typeof n.q === "number" && typeof n.r === "number" && wrapQ(n.q) === wq && n.r === pos.r
+  );
   return Boolean(node && isCivilizedNode(node));
 }
 
@@ -4237,7 +4506,8 @@ function computeCampRisk(pos) {
   const d = getNearestCivilizedHexDist(pos);
   if (d <= 4) return 0;
   const bands = Math.floor((d - 1) / 4);
-  return Math.min(0.8, bands * 0.10);
+  const wx = getWeatherEffects({ mode: "explore", submapTemplate: "camp" });
+  return Math.max(0, Math.min(0.8, bands * 0.10 + (wx.campAmbushDelta || 0)));
 }
 
 function routeCampIntent(msg) {
@@ -4344,7 +4614,9 @@ function performCampRest() {
     return;
   }
 
-  const baseHeal = st.watchfireLit ? 6 : 3;
+  const campWx = getWeatherEffects({ mode: "explore", submapTemplate: "camp" });
+  const wxPenalty = st.watchfireLit ? 0 : (campWx.campRestPenalty || 0);
+  const baseHeal = Math.max(1, (st.watchfireLit ? 6 : 3) - wxPenalty);
   const poisonTick = c.poisoned ? 1 : 0;
   const netPlayerHeal = Math.max(0, baseHeal - poisonTick);
 
@@ -4385,6 +4657,86 @@ async function breakOverworldCamp() {
     if (typeof updateCameraTarget === "function") updateCameraTarget(true);
     setDrawerOpen(false);
     setTicker("⛺ Broke camp and returned to the trail.");
+    saveState();
+    syncUI();
+  };
+  if (typeof campFadeTransition === "function") {
+    await campFadeTransition(leave);
+  } else {
+    leave();
+  }
+}
+
+async function enterHomeBase({ skipFade = false, wasMounted = false, arrivalMsg = "" } = {}) {
+  const hb = getHomeBase();
+  if (!hb || hb.packed || combat.active) return;
+  const c = store.character;
+  if (!c) return;
+  const pos = { q: wrapQ(hb.q), r: hb.r };
+  store.atlasState.playerPos = { ...pos };
+  store.atlasState.currentNodeId = "home_base";
+  store.encounterLocked = false;
+  if (typeof cancelOverworldAutoWalk === "function") cancelOverworldAutoWalk();
+
+  let horseHere = wasMounted;
+  if (!horseHere && c.transport && c.transport.mode === "horse") {
+    c.transport.mode = "foot";
+    c.transport.parkedHorse = { q: pos.q, r: pos.r };
+    horseHere = true;
+  }
+
+  const doEnter = () => {
+    buildHomeBaseScene(pos, hb);
+    if (horseHere && viewState.campData) {
+      viewState.campData.hasHorse = true;
+      viewState.campData.horseHex = { x: viewState.campData.tentHex.x - 1, y: viewState.campData.tentHex.y + 1 };
+    }
+    homeBaseUI.confirmPack = false;
+    if (arrivalMsg) {
+      homeBaseUI.msg = arrivalMsg;
+      homeBaseUI.err = false;
+    }
+    store.activeVenue = "homebase";
+    setTicker(`🏡 Inside ${hb.name} (Tier ${hb.tier} · ${getHomeBaseTierDef(hb.tier).title})`);
+    setDrawerOpen(true);
+    syncUI();
+  };
+
+  if (!skipFade && typeof campFadeTransition === "function") {
+    await campFadeTransition(doEnter);
+  } else {
+    doEnter();
+  }
+}
+
+async function triggerFoundOrUnpackHomeBase() {
+  if (viewState.mode !== "overworld" || combat.active) return;
+  const pos = store.atlasState?.playerPos || { q: 0, r: 0 };
+  const res = foundOrUnpackHomeBase(pos.q, pos.r);
+  if (!res.ok) {
+    flashNotice(res.msg, 3200);
+    return;
+  }
+  flashNotice(res.msg, 3600);
+  await enterHomeBase({ arrivalMsg: res.msg });
+}
+
+async function leaveHomeBase({ packed = false } = {}) {
+  const hb = getHomeBase();
+  const leave = () => {
+    viewState.isCampScene = false;
+    viewState.campResting = false;
+    viewState.campData = null;
+    viewState.campState = null;
+    store.activeVenue = null;
+    homeBaseUI.confirmPack = false;
+    viewState.mode = "overworld";
+    viewState.inDetailMap = false;
+    if (typeof updateCameraTarget === "function") updateCameraTarget(true);
+    setDrawerOpen(false);
+    setTicker(packed
+      ? "📦 Settlement packed onto the wagon train — travel to a new open wild land hex to unpack."
+      : `🏡 Left ${hb?.name || "your settlement"} and returned to the trail.`);
     saveState();
     syncUI();
   };
@@ -7715,6 +8067,14 @@ if (typeof window !== "undefined" && !window.__ewPlayerOwMenuBound) {
 
     const btnStyle = "width:100%;text-align:left;padding:6px 9px;border-radius:6px;border:1px solid #3f382e;background:#24201b;color:#f5ebd6;cursor:pointer;font-size:12.5px;font-weight:600;";
     const items = [];
+    const hb = getHomeBase();
+    if (isPlayerAtHomeBase() && hb) {
+      items.push(`<button type="button" data-ow-act="enter_home" style="${btnStyle}border-color:#34d399;color:#d1fae5;">🏡 Enter ${esc(hb.name)}</button>`);
+    } else if (hb && hb.packed && canFoundHomeBaseAt(wq, pos.r).ok) {
+      items.push(`<button type="button" data-ow-act="unpack_home" style="${btnStyle}border-color:#fbbf24;color:#fef3c7;">📦 Unpack ${esc(hb.name)} Here</button>`);
+    } else if (!hb && canFoundHomeBaseAt(wq, pos.r).ok) {
+      items.push(`<button type="button" data-ow-act="found_home" style="${btnStyle}border-color:#34d399;color:#d1fae5;">🏡 Found Home Settlement</button>`);
+    }
 
     if (canCamp) {
       items.push(`<button type="button" data-ow-act="camp" style="${btnStyle}">⛺ Make Camp</button>`);
@@ -7759,7 +8119,11 @@ if (typeof window !== "undefined" && !window.__ewPlayerOwMenuBound) {
       const act = btn.dataset.owAct;
       window.hidePlayerOverworldMenu();
 
-      if (act === "camp") {
+      if (act === "enter_home") {
+        void enterHomeBase();
+      } else if (act === "found_home" || act === "unpack_home") {
+        void triggerFoundOrUnpackHomeBase();
+      } else if (act === "camp") {
         triggerOverworldCamp();
       } else if (act === "dismount" || act === "disembark") {
         handleManualDismount();

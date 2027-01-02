@@ -7,6 +7,7 @@ import { combat, weaponInfo } from "./combat.js";
 import { playDiceSfx } from "./audio.js";
 import { DETAIL_POI_META, classifyDetailPoi, drawDetailPoiIcon, drawPlayerToken, classifyCombatRole, drawCombatUnitToken } from "./render-icons.js";
 import { traceHex, isSubmapGlobeActive, submapCurvePt, getDetailTileLift, drawDetailHexSkirt, getSnowCoverAlpha, syncWeatherPill, drawOverworldWeather } from "./render-overworld.js";
+import { isShelteredFromWeather } from "./weather.js";
 import { isSupportedCombatFxStyle, getCombatFxAnimState, getFireballAnimState, getSnowballAnimState, drawCombatFX } from "./render-combat-fx.js";
 export { getCombatFxAnimState, getFireballAnimState, getSnowballAnimState };
 
@@ -216,31 +217,37 @@ function getDetailTilePattern(ctx, biomeKey, tType = "neutral") {
   const cacheKey = `${b}|${t}`;
   if (_detailTexCache.has(cacheKey)) return _detailTexCache.get(cacheKey);
 
-  const size = 96;
+  const size = 128;
   const c = document.createElement("canvas");
   c.width = size;
   c.height = size;
   const g = c.getContext("2d");
 
-  // Biome-grounded dark palettes (keeps combat tokens & reachable rings crisp)
-  let base = "#1e221b", grainA = "rgba(255,255,255,0.045)", grainB = "rgba(0,0,0,0.18)", motif = "turf";
+  // Biome-grounded rich dark palettes (keeps combat tokens & reachable rings crisp)
+  let base = "#202721", grainA = "rgba(255,255,255,0.055)", grainB = "rgba(0,0,0,0.20)", motif = "turf";
   if (/dungeon|ruin|cave|delve|crypt|vault|castle|tower/.test(b)) {
-    base = "#222226"; grainA = "rgba(228,228,231,0.055)"; grainB = "rgba(0,0,0,0.24)"; motif = "stone";
+    base = "#26262d"; grainA = "rgba(228,228,231,0.065)"; grainB = "rgba(0,0,0,0.26)"; motif = "stone";
   } else if (/mtn|high|crag|ridge|peak/.test(b)) {
-    base = "#26282e"; grainA = "rgba(203,213,225,0.065)"; grainB = "rgba(0,0,0,0.24)"; motif = "rock";
+    base = "#2e2d2b"; grainA = "rgba(218,214,205,0.075)"; grainB = "rgba(0,0,0,0.26)"; motif = "rock";
+  } else if (/badlands/.test(b)) {
+    base = "#3a251c"; grainA = "rgba(232,168,124,0.08)"; grainB = "rgba(0,0,0,0.24)"; motif = "rock";
+  } else if (/tundra|arctic/.test(b)) {
+    base = "#2f3c42"; grainA = "rgba(226,242,252,0.08)"; grainB = "rgba(0,0,0,0.20)"; motif = "rock";
   } else if (/moor|bog|mire|marsh|swamp/.test(b)) {
-    base = "#1b2421"; grainA = "rgba(148,197,178,0.055)"; grainB = "rgba(0,0,0,0.22)"; motif = "peat";
+    base = "#1d2b24"; grainA = "rgba(154,210,180,0.065)"; grainB = "rgba(0,0,0,0.24)"; motif = "peat";
   } else if (/meadow|plains|vale|field/.test(b)) {
-    base = "#25241b"; grainA = "rgba(214,200,140,0.06)"; grainB = "rgba(0,0,0,0.20)"; motif = "turf";
+    base = "#2a311e"; grainA = "rgba(218,216,138,0.075)"; grainB = "rgba(0,0,0,0.18)"; motif = "turf";
+  } else if (/taiga/.test(b)) {
+    base = "#1a2924"; grainA = "rgba(148,204,180,0.065)"; grainB = "rgba(0,0,0,0.22)"; motif = "moss";
   } else if (/forest|woods|grove/.test(b)) {
-    base = "#1a231c"; grainA = "rgba(134,199,150,0.055)"; grainB = "rgba(0,0,0,0.22)"; motif = "moss";
-  } else if (/river|ford|water|dock/.test(b)) {
-    base = "#162630"; grainA = "rgba(125,211,252,0.07)"; grainB = "rgba(0,0,0,0.22)"; motif = "water";
+    base = "#1c2a1f"; grainA = "rgba(142,208,148,0.065)"; grainB = "rgba(0,0,0,0.22)"; motif = "moss";
+  } else if (/river|ford|water|dock|lake|sea/.test(b)) {
+    base = "#162e3d"; grainA = "rgba(140,220,255,0.09)"; grainB = "rgba(0,0,0,0.22)"; motif = "water";
   }
 
   // Slight tonal shift for tactical terrain types
-  if (t === "high") base = motif === "stone" ? "#2d2d34" : "#2f2c24";
-  else if (t === "cover") base = motif === "stone" ? "#1b1c20" : "#162219";
+  if (t === "high") base = motif === "stone" ? "#34343e" : "#35392a";
+  else if (t === "cover") base = motif === "stone" ? "#1e1f26" : "#18261a";
 
   g.fillStyle = base;
   g.fillRect(0, 0, size, size);
@@ -256,8 +263,16 @@ function getDetailTilePattern(ctx, biomeKey, tType = "neutral") {
     return seed / 4294967296;
   };
 
+  // Soft sunlit/shaded mottling patches
+  for (let i = 0; i < 18; i++) {
+    g.fillStyle = i % 2 === 0 ? grainA : grainB;
+    g.beginPath();
+    g.ellipse(rnd() * size, rnd() * size, 10 + rnd() * 18, 6 + rnd() * 12, rnd() * Math.PI, 0, Math.PI * 2);
+    g.fill();
+  }
+
   // Base organic speckle across entire tile
-  for (let i = 0; i < 240; i++) {
+  for (let i = 0; i < 280; i++) {
     const x = rnd() * size, y = rnd() * size;
     const w = 1 + rnd() * 2.5, h = 1 + rnd() * 2.5;
     g.fillStyle = rnd() > 0.45 ? grainB : grainA;
@@ -268,46 +283,60 @@ function getDetailTilePattern(ctx, biomeKey, tType = "neutral") {
   g.lineWidth = 1;
   if (motif === "stone" || motif === "rock") {
     g.strokeStyle = grainA;
-    for (let i = 0; i < 14; i++) {
+    for (let i = 0; i < 18; i++) {
       const x = rnd() * size, y = rnd() * size;
-      const len = 8 + rnd() * 14;
+      const len = 10 + rnd() * 18;
       g.beginPath();
       g.moveTo(x, y);
-      g.lineTo(x + len, y + (rnd() - 0.5) * 5);
+      g.lineTo(x + len, y + (rnd() - 0.5) * 6);
       g.stroke();
     }
     if (motif === "stone") {
-      // Faint flagstone seams
-      g.strokeStyle = "rgba(0,0,0,0.22)";
-      for (let y = 0; y < size; y += 24) {
+      // Beveled flagstone seams
+      for (let y = 0; y < size; y += 32) {
+        g.strokeStyle = "rgba(0,0,0,0.28)";
         g.beginPath(); g.moveTo(0, y); g.lineTo(size, y); g.stroke();
-        const off = ((y / 24) % 2) * 16;
+        g.strokeStyle = "rgba(255,255,255,0.045)";
+        g.beginPath(); g.moveTo(0, y + 1); g.lineTo(size, y + 1); g.stroke();
+        const off = ((y / 32) % 2) * 16;
         for (let x = off; x < size; x += 32) {
-          g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + 24); g.stroke();
+          g.strokeStyle = "rgba(0,0,0,0.26)";
+          g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + 32); g.stroke();
         }
       }
     }
   } else if (motif === "water") {
     g.strokeStyle = grainA;
-    for (let y = 8; y < size; y += 16) {
+    for (let y = 10; y < size; y += 18) {
       g.beginPath();
       for (let x = 0; x <= size; x += 8) {
-        const wy = y + Math.sin((x / size) * Math.PI * 2 + y * 0.2) * 2;
+        const wy = y + Math.sin((x / size) * Math.PI * 2 + y * 0.2) * 2.4;
         if (x === 0) g.moveTo(x, wy); else g.lineTo(x, wy);
       }
       g.stroke();
     }
   } else {
-    // Turf / moss / peat: fine directional grass & soil grain
+    // Turf / moss / peat: directional grass tufts + subtle wildflowers / fallen leaves
     g.strokeStyle = grainA;
-    for (let i = 0; i < 48; i++) {
+    for (let i = 0; i < 60; i++) {
       const x = rnd() * size, y = rnd() * size;
-      const h = 3 + rnd() * 4;
-      const lean = (rnd() - 0.5) * 3;
+      const h = 3.5 + rnd() * 4.5;
+      const lean = (rnd() - 0.5) * 3.5;
       g.beginPath();
       g.moveTo(x, y);
       g.lineTo(x + lean, y - h);
       g.stroke();
+    }
+    if (t === "cover") {
+      for (let i = 0; i < 12; i++) {
+        g.fillStyle = "rgba(180, 128, 62, 0.14)";
+        g.beginPath(); g.ellipse(rnd() * size, rnd() * size, 2.5, 1.5, rnd() * 3, 0, Math.PI * 2); g.fill();
+      }
+    } else if (motif === "turf") {
+      for (let i = 0; i < 8; i++) {
+        g.fillStyle = "rgba(240, 224, 120, 0.18)";
+        g.beginPath(); g.arc(rnd() * size, rnd() * size, 1.4, 0, Math.PI * 2); g.fill();
+      }
     }
   }
 
@@ -335,24 +364,24 @@ function getDetailTilePattern(ctx, biomeKey, tType = "neutral") {
 function getOverworldCombatTilePalette(biomeKey, tType, fallbackPal) {
   const b = String(biomeKey || "meadow").toLowerCase();
   const table = {
-    meadow:   { neutral: ["#7d9b58", "#5f7a40"], high: ["#96b26b", "#6f8a4b"], rough: ["#697c46", "#4f6033"], blocking: ["#4f5747", "#363c31"] },
-    plains:   { neutral: ["#99a35f", "#768046"], high: ["#b1ba75", "#8a9454"], rough: ["#83854d", "#626538"], blocking: ["#5c5a4a", "#3f3e33"] },
-    forest:   { neutral: ["#4e6f44", "#395432"], high: ["#638456", "#4a663f"], rough: ["#3f5a38", "#2d4227"], blocking: ["#2f422b", "#1f2e1c"] },
-    taiga:    { neutral: ["#556c5b", "#3e5244"], high: ["#6d8473", "#526857"], rough: ["#465a4d", "#324338"], blocking: ["#37453e", "#25302b"] },
-    moor:     { neutral: ["#5a674d", "#434e39"], high: ["#707c5e", "#556047"], rough: ["#47533f", "#333d2d"], blocking: ["#3e453b", "#2a3028"] },
-    swamp:    { neutral: ["#4c5e47", "#364533"], high: ["#627359", "#4a5943"], rough: ["#3a4b39", "#283628"], blocking: ["#313d32", "#202921"] },
-    marsh:    { neutral: ["#50644c", "#3a4b37"], high: ["#66795f", "#4e5f48"], rough: ["#3e5140", "#2b3a2d"], blocking: ["#354238", "#242e27"] },
-    mtn:      { neutral: ["#7d776b", "#5d584f"], high: ["#979082", "#756f64"], rough: ["#696359", "#4d4841"], blocking: ["#4d4943", "#34312d"] },
-    crag:     { neutral: ["#6e6a64", "#514e49"], high: ["#88827a", "#66615b"], rough: ["#5b5752", "#423f3b"], blocking: ["#3f3d3b", "#292826"] },
-    hills:    { neutral: ["#88905c", "#687045"], high: ["#a1a872", "#7e8554"], rough: ["#73774c", "#565938"], blocking: ["#555447", "#3a3930"] },
-    desert:   { neutral: ["#c6a66b", "#9e814d"], high: ["#d8bb81", "#b0945d"], rough: ["#b08f57", "#8a6e3e"], blocking: ["#826945", "#5e4b30"] },
-    badlands: { neutral: ["#a67352", "#80553a"], high: ["#be8a66", "#96694a"], rough: ["#8f6043", "#6b452f"], blocking: ["#634434", "#452e23"] },
-    tundra:   { neutral: ["#9ba79e", "#76827a"], high: ["#b5c1b8", "#8d9991"], rough: ["#828f87", "#616d66"], blocking: ["#5c6662", "#404845"] },
-    arctic:   { neutral: ["#cfdbe6", "#a2b4c4"], high: ["#e4edf5", "#b8c8d6"], rough: ["#b3c3d1", "#8a9dad"], blocking: ["#778999", "#556473"] },
-    river:    { neutral: ["#4d7c8a", "#375d69"], high: ["#7d9685", "#5d7364"], rough: ["#3d6878", "#2b4d5a"], blocking: ["#46575e", "#2f3c42"] },
-    ford:     { neutral: ["#5b858e", "#42666e"], high: ["#899d83", "#677862"], rough: ["#49727d", "#34555e"], blocking: ["#4d5c60", "#354043"] },
-    lake:     { neutral: ["#457285", "#315463"], high: ["#748e82", "#566c62"], rough: ["#376073", "#264654"], blocking: ["#41525c", "#2b3840"] },
-    sea:      { neutral: ["#3e687d", "#2b4c5e"], high: ["#6b8580", "#4f6561"], rough: ["#32566b", "#223d4d"], blocking: ["#3a4b56", "#26333b"] },
+    meadow:   { neutral: ["#86aa54", "#607d39"], high: ["#a3c26e", "#769448"], rough: ["#6e8844", "#4f642f"], blocking: ["#4f5d44", "#35402e"] },
+    plains:   { neutral: ["#a3b05d", "#7a8542"], high: ["#bcc876", "#8f9a54"], rough: ["#8a904b", "#646934"], blocking: ["#605e4a", "#414033"] },
+    forest:   { neutral: ["#4f7841", "#35552c"], high: ["#689256", "#486a3a"], rough: ["#3f6135", "#2a4423"], blocking: ["#2d4528", "#1c2d19"] },
+    taiga:    { neutral: ["#446958", "#2d4a3d"], high: ["#5c8472", "#3f6052"], rough: ["#375749", "#243b31"], blocking: ["#2b4038", "#1b2a25"] },
+    moor:     { neutral: ["#5a6e4c", "#3f4f35"], high: ["#748761", "#546446"], rough: ["#48583e", "#313d2a"], blocking: ["#3a4437", "#262d24"] },
+    swamp:    { neutral: ["#496348", "#324532"], high: ["#617b5b", "#455a41"], rough: ["#384d39", "#263627"], blocking: ["#2d3b2f", "#1d271f"] },
+    marsh:    { neutral: ["#4c684f", "#344a37"], high: ["#658163", "#496048"], rough: ["#3b5340", "#28392c"], blocking: ["#314036", "#212c25"] },
+    mtn:      { neutral: ["#8a8274", "#625c51"], high: ["#a49b8b", "#7a7367"], rough: ["#726b5f", "#514c44"], blocking: ["#4f4a44", "#34312d"] },
+    crag:     { neutral: ["#66625d", "#484542"], high: ["#827c75", "#5f5a55"], rough: ["#54514d", "#3a3836"], blocking: ["#393735", "#242322"] },
+    hills:    { neutral: ["#8f985c", "#697141"], high: ["#a9b274", "#7f8752"], rough: ["#767c4b", "#545935"], blocking: ["#565545", "#39392e"] },
+    desert:   { neutral: ["#cfa865", "#9f7f46"], high: ["#e2c07e", "#b5955a"], rough: ["#b59052", "#886b39"], blocking: ["#856840", "#5d492d"] },
+    badlands: { neutral: ["#b56d49", "#834c31"], high: ["#cc855f", "#996043"], rough: ["#98593c", "#6d3e28"], blocking: ["#663e2d", "#45291e"] },
+    tundra:   { neutral: ["#9db2b0", "#718685"], high: ["#b9cdcb", "#8ba19f"], rough: ["#829796", "#5c6e6d"], blocking: ["#5b696b", "#3d484a"] },
+    arctic:   { neutral: ["#d2e1ed", "#9fb4c6"], high: ["#e8f2f9", "#b8cce0"], rough: ["#b4c7d6", "#879cb0"], blocking: ["#768b9e", "#526373"] },
+    river:    { neutral: ["#3e7a96", "#275469"], high: ["#6f958a", "#4e7066"], rough: ["#2f6480", "#1e4459"], blocking: ["#3e535d", "#28373e"] },
+    ford:     { neutral: ["#5d939e", "#3f6d78"], high: ["#82a288", "#5f7a64"], rough: ["#497a87", "#30555f"], blocking: ["#465c62", "#2e3d42"] },
+    lake:     { neutral: ["#346f91", "#204b66"], high: ["#668d86", "#466862"], rough: ["#285b7a", "#193d54"], blocking: ["#384d59", "#24333b"] },
+    sea:      { neutral: ["#285a7c", "#183b54"], high: ["#5a7c82", "#3e5b61"], rough: ["#1e4766", "#112e45"], blocking: ["#314350", "#1f2c36"] },
   };
   const set = table[b] || table.meadow;
   const pair = set[tType] || set.neutral;
@@ -371,7 +400,7 @@ function getOverworldCombatTilePalette(biomeKey, tType, fallbackPal) {
 }
 
 export function drawDetailAndCombat(ctx, w, h, overlays = {}) {
-  if (typeof syncWeatherPill === "function") syncWeatherPill();
+  if (typeof syncWeatherPill === "function") syncWeatherPill(combat.active ? combat.arenaContext : null);
   const __subW = w, __subH = h;
   const __sc = (x, y) => (typeof submapCurvePt === "function") ? submapCurvePt(x, y, __subW, __subH) : { x, y };
   const isCombat = viewState.mode === "combat" && combat.active;
@@ -387,20 +416,29 @@ export function drawDetailAndCombat(ctx, w, h, overlays = {}) {
   const __owBattleSnowA = (__isOwBattle && typeof getSnowCoverAlpha === "function") ? getSnowCoverAlpha() : 0;
   const __owBattleWater = __owBattleBiome === "river" || __owBattleBiome === "ford" || __owBattleBiome === "lake" || __owBattleBiome === "sea";
   const __owBattleStroke = (__owBattleSnowA > 0.35 && !__owBattleWater) ? "rgba(176, 200, 222, 0.65)" : ((typeof BIOME_STYLE !== "undefined" && BIOME_STYLE[__owBattleBiome]?.stroke) || "rgba(74, 52, 28, 0.34)");
-  const fillOwBattleHex = (tTypeLocal, strokeCol = __owBattleStroke, lineW = 1.1) => {
+  const fillOwBattleHex = (tTypeLocal, strokeCol = __owBattleStroke, lineW = 1.1, tx = 0, ty = 0) => {
     ctx.save();
     ctx.translate(w / 2 - camX, h / 2 - camY);
     ctx.fillStyle = getBiomeFill(ctx, __owBattleBiome);
     ctx.fill();
     ctx.restore();
+    // Subtle per-tile shade variation for organic battlefield ground
+    const bVar = (((tx * 73856093) ^ (ty * 19349663)) >>> 0) % 100;
+    if (bVar < 28) {
+      ctx.fillStyle = "rgba(255, 248, 214, 0.055)";
+      ctx.fill();
+    } else if (bVar > 72) {
+      ctx.fillStyle = "rgba(12, 18, 22, 0.07)";
+      ctx.fill();
+    }
     if (tTypeLocal === "high") {
-      ctx.fillStyle = "rgba(255, 250, 220, 0.24)";
+      ctx.fillStyle = "rgba(255, 250, 214, 0.22)";
       ctx.fill();
     } else if (tTypeLocal === "rough") {
-      ctx.fillStyle = "rgba(56, 42, 24, 0.14)";
+      ctx.fillStyle = "rgba(46, 36, 22, 0.16)";
       ctx.fill();
     } else if (tTypeLocal === "blocking" || tTypeLocal === "border") {
-      ctx.fillStyle = "rgba(42, 32, 20, 0.20)";
+      ctx.fillStyle = "rgba(28, 24, 20, 0.24)";
       ctx.fill();
     }
     if (__owBattleSnowA > 0.01) {
@@ -546,7 +584,7 @@ export function drawDetailAndCombat(ctx, w, h, overlays = {}) {
       if (isP) {
         // Keep the underlying floor tile visible beneath the borderless hero
         if (__isOwBattle) {
-          fillOwBattleHex(tType, (isCombat && combat.bracing) ? "#60a5fa" : "rgba(74, 52, 28, 0.55)", (isCombat && combat.bracing) ? 2.6 : 1.2);
+          fillOwBattleHex(tType, (isCombat && combat.bracing) ? "#60a5fa" : "rgba(74, 52, 28, 0.55)", (isCombat && combat.bracing) ? 2.6 : 1.2, x, y);
         } else {
           ctx.fillStyle = pal.fill;
           ctx.fill();
@@ -583,11 +621,11 @@ export function drawDetailAndCombat(ctx, w, h, overlays = {}) {
           ctx.restore();
         }
       } else if (al) {
-        if (__isOwBattle) fillOwBattleHex(tType);
+        if (__isOwBattle) fillOwBattleHex(tType, undefined, undefined, x, y);
         else { ctx.fillStyle = pal.fill; ctx.fill(); ctx.strokeStyle = isCombat ? "rgba(239, 68, 68, 0.24)" : pal.stroke; ctx.lineWidth = 1.1; ctx.stroke(); }
         drawCombatUnitToken(ctx, sx, sy, al, true);
       } else if (en) {
-        if (__isOwBattle) fillOwBattleHex(tType);
+        if (__isOwBattle) fillOwBattleHex(tType, undefined, undefined, x, y);
         else { ctx.fillStyle = pal.fill; ctx.fill(); ctx.strokeStyle = isCombat ? "rgba(239, 68, 68, 0.24)" : pal.stroke; ctx.lineWidth = 1.1; ctx.stroke(); }
         drawCombatUnitToken(ctx, sx, sy, en, false);
       } else if (poi) {
@@ -1462,8 +1500,9 @@ export function drawDetailAndCombat(ctx, w, h, overlays = {}) {
     ctx.restore();
   }
 
-  // Carry live overworld weather visuals onto open-air tactical battlefields
-  if (viewState.mode === "combat" && combat.active && combat.arenaContext?.sourceMode === "overworld") {
-    if (typeof drawOverworldWeather === "function") drawOverworldWeather(ctx, w, h);
+  // Carry live weather visuals onto open-air submaps and battles (never inside caves/dungeons)
+  const _arenaCtx = combat.active ? combat.arenaContext : null;
+  if (!isShelteredFromWeather(viewState, _arenaCtx)) {
+    if (typeof drawOverworldWeather === "function") drawOverworldWeather(ctx, w, h, _arenaCtx);
   }
 }

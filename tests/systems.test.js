@@ -17,8 +17,48 @@ import {
   loadSettings,
   getSettings,
   saveSettings,
-  resolveMovementKey
+  resolveMovementKey,
+  getCopper,
+  setCopper
 } from "../static/js/state.js";
+import {
+  GUIDE_NAME,
+  GUIDE_LORE_POOL,
+  GUIDE_TIP_POOL,
+  GUIDE_PACING,
+  spokenBearing,
+  spokenMiles,
+  sanitizeForSpeech,
+  resetGuideHistory,
+  pickNextGuideBeat
+} from "../static/js/alden.js";
+import {
+  isShelteredFromWeather,
+  hasWeatherProtection,
+  getWeatherEffects,
+  getOverworldWeatherState
+} from "../static/js/weather.js";
+import { weaponInfo } from "../static/js/combat.js";
+import {
+  HOME_BASE_RELOCATE_COST_COPPER,
+  getHomeBase,
+  syncHomeBaseNode,
+  canFoundHomeBaseAt,
+  foundOrUnpackHomeBase,
+  packUpHomeBaseInPerson,
+  upgradeHomeBaseTier,
+  depositPackSlotToStash,
+  withdrawStashSlotToPack,
+  stashAllCraftingMats,
+  depositCopperToVault,
+  withdrawCopperFromVault,
+  stationCompanionAtHome,
+  recallCompanionFromHome,
+  restAtHomeBase,
+  craftHomeBaseRecipe,
+  canRespawnAtHomeBase,
+  toggleHomeBaseRespawn
+} from "../static/js/homebase.js";
 import {
   viewState,
   axialDist,
@@ -515,4 +555,339 @@ test("renderCampHTML reserves close-button space and avoids duplicating HP in bu
   assert.ok(!html.includes("Craft Supplies"));
   assert.ok(html.includes("Rest (Full HP)"));
   assert.ok(html.includes("Quiet ground — 0% ambush risk."));
+});
+
+function _findTwoWildLandHexes() {
+  const found = [];
+  for (let r = -12; r <= 12 && found.length < 2; r++) {
+    for (let q = -12; q <= 12 && found.length < 2; q++) {
+      const info = getOverworldHexInfo(q, r);
+      if (info && !info.isLandmark && !info.impassable && !isOverworldWaterHex(q, r, info)) {
+        if (!found.some((p) => p.q === info.q && p.r === info.r)) {
+          found.push({ q: info.q, r: info.r });
+        }
+      }
+    }
+  }
+  return found;
+}
+
+test("home base founding, validation, persistence, stash, and stash+pack crafting", () => {
+  localStorage.clear();
+  wipeSave();
+  createCharacter("Alder", "Human", "Vanguard", { STR: 14, DEX: 12, CON: 14, INT: 10, WIS: 10, CHA: 10 });
+  const [hexA] = _findTwoWildLandHexes();
+  assert.ok(hexA, "Expected an open wild land hex");
+
+  // Cannot found on landmark (Aldervale at 0,0)
+  assert.equal(canFoundHomeBaseAt(0, 0).ok, false);
+
+  // Found on open wild hex
+  const f = foundOrUnpackHomeBase(hexA.q, hexA.r, "Cedar Keep");
+  assert.equal(f.ok, true);
+  assert.equal(store.atlasState.nodes.home_base?.kind, "home_base");
+  assert.equal(store.atlasState.nodes.home_base?.name, "Cedar Keep");
+
+  // Cannot found a second settlement while placed
+  assert.equal(canFoundHomeBaseAt(hexA.q + 1, hexA.r).ok, false);
+
+  // Stash deposit, stashAllCraftingMats, and withdraw
+  store.character.slots.backpack = [
+    "Wolf Pelt x2",
+    "Iron Greatsword",
+    "Healing Salve x2",
+    "", "", "", "", "", "", ""
+  ];
+  const matRes = stashAllCraftingMats();
+  assert.equal(matRes.ok, true);
+  assert.equal(matRes.count, 2);
+  assert.equal(store.character.slots.backpack[0], "");
+
+  assert.equal(depositPackSlotToStash(1).ok, true);
+  assert.equal(store.character.slots.backpack[1], "");
+
+  // Save/load round-trip preserves homeBase and node
+  saveState();
+  store.character = null;
+  store.homeBase = null;
+  store.atlasState.nodes = {};
+  assert.equal(loadState(), true);
+  syncHomeBaseNode();
+  const hb = getHomeBase();
+  assert.equal(hb.name, "Cedar Keep");
+  assert.equal(hb.stash.length, 2);
+  assert.equal(store.atlasState.nodes.home_base?.name, "Cedar Keep");
+
+  // Withdraw back to pack
+  assert.equal(withdrawStashSlotToPack(1).ok, true);
+  assert.ok(store.character.slots.backpack.includes("Iron Greatsword"));
+
+  // Craft Focus Polish is locked at Tier 1, unlocked at Tier 2, consumes Wolf Pelt from stash
+  assert.equal(craftHomeBaseRecipe("whetstone_polish").ok, false);
+  store.atlasState.playerPos = { q: hexA.q, r: hexA.r };
+  store.character.level = 2;
+  setCopper(3000);
+  assert.equal(upgradeHomeBaseTier().ok, true);
+  assert.equal(getHomeBase().tier, 2);
+  const cr = craftHomeBaseRecipe("whetstone_polish");
+  assert.equal(cr.ok, true);
+  assert.ok(store.character.slots.backpack.some((s) => /focus\s*polish/i.test(s)));
+});
+
+test("home base relocation, strongbox, companion lodge, tier 3 respawn, and focusPolish ATK buff", () => {
+  localStorage.clear();
+  wipeSave();
+  createCharacter("Sera", "Human", "Blademaster", { STR: 14, DEX: 14, CON: 12, INT: 10, WIS: 10, CHA: 10 });
+  const [hexA, hexB] = _findTwoWildLandHexes();
+  assert.ok(hexA && hexB, "Expected two open wild land hexes");
+
+  assert.equal(foundOrUnpackHomeBase(hexA.q, hexA.r, "Briar Watch").ok, true);
+
+  // Must be in person to pack up
+  store.atlasState.playerPos = { q: hexB.q, r: hexB.r };
+  setCopper(5000);
+  assert.equal(packUpHomeBaseInPerson().ok, false);
+
+  // Must have 15 GP in purse to pack up
+  store.atlasState.playerPos = { q: hexA.q, r: hexA.r };
+  setCopper(HOME_BASE_RELOCATE_COST_COPPER - 1);
+  assert.equal(packUpHomeBaseInPerson().ok, false);
+
+  // Upgrade to Tier 2 (Lv 2 + 25 GP) -> Strongbox + Lodge
+  store.character.level = 2;
+  setCopper(5000);
+  assert.equal(upgradeHomeBaseTier().ok, true);
+  assert.equal(depositCopperToVault(2000).ok, true);
+  assert.equal(getHomeBase().vaultCopper, 2000);
+  assert.equal(withdrawCopperFromVault(500).ok, true);
+  assert.equal(getHomeBase().vaultCopper, 1500);
+
+  store.character.companions = [
+    { name: "Torin", role: "melee", hp: 5, maxHp: 12, loyalty: 60, atk: 2, dmg: 3, range: 1 }
+  ];
+  assert.equal(stationCompanionAtHome(0).ok, true);
+  assert.equal(store.character.companions.length, 0);
+  assert.equal(getHomeBase().garrison.length, 1);
+
+  // Full rest heals garrison & boosts loyalty + grants Homestead Hearth ward
+  store.character.hp = 2;
+  store.character.poisoned = true;
+  assert.equal(restAtHomeBase().ok, true);
+  assert.equal(store.character.hp, store.character.maxHp);
+  assert.equal(store.character.poisoned, false);
+  assert.equal(store.character.ward?.soak, 2);
+  assert.equal(getHomeBase().garrison[0].hp, 12);
+  assert.equal(getHomeBase().garrison[0].loyalty, 65);
+  assert.equal(recallCompanionFromHome(0).ok, true);
+  assert.equal(store.character.companions.length, 1);
+
+  // Pack up in person for 15 GP -> node removed, vault preserved
+  setCopper(2000);
+  assert.equal(packUpHomeBaseInPerson().ok, true);
+  assert.equal(getCopper(), 500);
+  assert.equal(getHomeBase().packed, true);
+  assert.equal(store.atlasState.nodes.home_base, undefined);
+
+  // Unpack for free on hexB -> vault & tier preserved
+  store.atlasState.playerPos = { q: hexB.q, r: hexB.r };
+  const unp = foundOrUnpackHomeBase(hexB.q, hexB.r);
+  assert.equal(unp.ok, true);
+  assert.equal(unp.unpacked, true);
+  assert.equal(getHomeBase().tier, 2);
+  assert.equal(getHomeBase().vaultCopper, 1500);
+  assert.equal(store.atlasState.nodes.home_base?.r, hexB.r);
+
+  // Tier 3 upgrade requires Lv 4 + 60 GP -> unlocks Sanctuary Respawn
+  assert.equal(canRespawnAtHomeBase(), false);
+  store.character.level = 4;
+  setCopper(7000);
+  assert.equal(upgradeHomeBaseTier().ok, true);
+  assert.equal(canRespawnAtHomeBase(), true);
+  assert.equal(toggleHomeBaseRespawn().respawnAtHome, false);
+  assert.equal(canRespawnAtHomeBase(), false);
+  assert.equal(toggleHomeBaseRespawn().respawnAtHome, true);
+  assert.equal(canRespawnAtHomeBase(), true);
+
+  // focusPolish adds +1 ATK in weaponInfo()
+  store.character.focusPolish = 0;
+  const baseAtk = weaponInfo().atkBonus;
+  store.character.focusPolish = 1;
+  assert.equal(weaponInfo().atkBonus, baseAtk + 1);
+});
+
+test("Bramwell guide settings, TTS-clean phrasing, and context-aware non-repeating beats", () => {
+  localStorage.clear();
+  wipeSave();
+  resetGuideHistory();
+  createCharacter("Rowan", "Human", "Vanguard", { STR: 14, DEX: 12, CON: 14, INT: 10, WIS: 10, CHA: 10 });
+
+  assert.equal(GUIDE_NAME, "Bramwell the Old Warden");
+  assert.ok(GUIDE_PACING.rare.minMs >= 300_000);
+  assert.ok(GUIDE_PACING.rare.minSteps >= 18);
+
+  // Settings normalization & partial topic update
+  saveSettings({ guideFrequency: "invalid_mode", guideTopics: { lore: false } });
+  const s1 = getSettings();
+  assert.equal(s1.guideFrequency, "rare");
+  assert.equal(s1.guideTopics.lore, false);
+  assert.equal(s1.guideTopics.tips, true);
+
+  saveSettings({ guideFrequency: "badge", guideTopics: { rumors: false } });
+  const s2 = getSettings();
+  assert.equal(s2.guideFrequency, "badge");
+  assert.equal(s2.guideTopics.lore, false);
+  assert.equal(s2.guideTopics.rumors, false);
+  assert.equal(s2.guideTopics.story, true);
+
+  // TTS helpers expand bearings, miles, and RPG abbreviations cleanly
+  assert.equal(spokenBearing("NE"), "northeast");
+  assert.equal(spokenBearing("SW"), "southwest");
+  assert.equal(spokenBearing("HERE"), "right here");
+  assert.equal(spokenMiles(1), "a quarter mile");
+  assert.equal(spokenMiles(2), "half a mile");
+  assert.equal(spokenMiles(4), "one mile");
+  assert.equal(spokenMiles(6), "1 and a half miles");
+  assert.equal(spokenMiles(8), "2 miles");
+
+  const spoken = sanitizeForSpeech("Ch. 1: Lv. 2 foes hit +3 DMG vs DEF; bring HP, GP, and Tallow for DEX/DC checks 1.5 mi NE.");
+  assert.ok(!/\b(Ch\.|Lv\.|DMG|DEF|HP|GP|DEX|DC|NE)\b/.test(spoken));
+  assert.ok(spoken.includes("Chapter 1"));
+  assert.ok(spoken.includes("Level 2"));
+  assert.ok(spoken.includes("plus 3 damage"));
+  assert.ok(spoken.includes("1.5 miles northeast"));
+
+  // Zero TTS-tripping abbreviations across every lore & tip entry
+  const badAbbrRe = /\b(HP|GP|ATK|DEF|DMG|XP|DEX|STR|CON|INT|WIS|CHA|HUD|NPC|NPCs|DC|NE|NW|SE|SW|Ch\.|Lv\.|mi\.)\b|\+\d|\d+\/\d+/;
+  for (const entry of [...GUIDE_LORE_POOL, ...GUIDE_TIP_POOL]) {
+    assert.equal(badAbbrRe.test(entry.text), false, `Abbreviation found in ${entry.key}: ${entry.text}`);
+  }
+
+  // Topic filtering: tips-only returns tip beats, never lore or story
+  resetGuideHistory();
+  saveSettings({
+    guideFrequency: "rare",
+    guideTopics: { tips: true, lore: false, story: false, rumors: false, alerts: false }
+  });
+  const vanguardTipKeys = new Set();
+  for (let i = 0; i < 6; i++) {
+    const beat = pickNextGuideBeat(false);
+    assert.ok(beat);
+    assert.equal(beat.topic, "tips");
+    vanguardTipKeys.add(beat.key);
+  }
+  assert.ok(!vanguardTipKeys.has("tip_wand_magic"), "Vanguard should not get Wand spell tip");
+
+  // Arcanist gets Wand tip
+  resetGuideHistory();
+  createCharacter("Lyra", "Elf", "Arcanist", { STR: 8, DEX: 12, CON: 10, INT: 16, WIS: 12, CHA: 10 });
+  const casterKeys = new Set();
+  for (let i = 0; i < 5; i++) {
+    const b = pickNextGuideBeat(false);
+    if (b) casterKeys.add(b.key);
+  }
+  assert.ok(casterKeys.has("tip_wand_magic"), "Arcanist should receive Wand spell tip");
+
+  // Smart alert triggers for crowded backpack without Home Base
+  resetGuideHistory();
+  saveSettings({ guideTopics: { tips: false, lore: false, story: false, rumors: false, alerts: true } });
+  store.character.hp = store.character.maxHp;
+  store.character.poisoned = false;
+  store.homeBase = null;
+  store.character.slots.backpack = ["A", "B", "C", "D", "E", "F", "G", "", "", ""];
+  const packAlert = pickNextGuideBeat(false);
+  assert.equal(packAlert?.key, "alert_pack_full_no_base");
+
+  // Smart alert triggers for restless companions during story stall
+  resetGuideHistory();
+  store.chapterGate = { chapter: 1, title: "Iron Seal", stage: "checklist", stallSteps: 20, checklist: [] };
+  store.character.companions = [{ name: "Bram", role: "melee", hp: 10, maxHp: 10, loyalty: 55 }];
+  store.character.slots.backpack = ["", "", "", "", "", "", "", "", "", ""];
+  const stallAlert = pickNextGuideBeat(false);
+  assert.ok(stallAlert?.key?.startsWith("alert_stall_tier_"));
+
+  // Manual click rotation never repeats immediately back-to-back
+  resetGuideHistory();
+  saveSettings({ guideTopics: { tips: false, lore: true, story: false, rumors: false, alerts: false } });
+  let prevKey = "";
+  for (let i = 0; i < GUIDE_LORE_POOL.length + 4; i++) {
+    const b = pickNextGuideBeat(true);
+    assert.ok(b && b.key !== prevKey);
+    prevKey = b.key;
+  }
+});
+
+test("weather effects apply on overworld and open-air submaps but never inside caves", () => {
+  localStorage.clear();
+  wipeSave();
+  createCharacter("Rowan", "Human", "Marksman", { STR: 10, DEX: 14, CON: 12, INT: 10, WIS: 10, CHA: 10 });
+
+  // Shelter detection
+  assert.equal(isShelteredFromWeather({ mode: "overworld" }), false);
+  assert.equal(isShelteredFromWeather({ mode: "explore", submapTemplate: "town" }), false);
+  assert.equal(isShelteredFromWeather({ mode: "explore", submapTemplate: "ruin" }), false);
+  assert.equal(isShelteredFromWeather({ mode: "explore", submapTemplate: "camp" }), false);
+  assert.equal(isShelteredFromWeather({ mode: "explore", submapTemplate: "homebase" }), false);
+  assert.equal(isShelteredFromWeather({ mode: "explore", submapTemplate: "dungeon" }), true);
+  assert.equal(isShelteredFromWeather({ mode: "combat" }, { submapTemplate: "dungeon" }), true);
+  assert.equal(isShelteredFromWeather({ mode: "explore", submapTemplate: "encounter_room", submapTitle: "Sunken Barrow" }), true);
+  assert.equal(isShelteredFromWeather({ mode: "explore", submapTemplate: "encounter_room", submapTitle: "Forest Clearing" }), false);
+
+  // Legacy manual override is cleared
+  store.atlasState.weather = { kind: "rain", stepsLeft: 5, manual: true };
+  assert.equal(getOverworldWeatherState().manual, false);
+
+  // Rain effects (unprotected vs Watchman's Cloak / Bearskin Wrap)
+  store.atlasState.weather = { kind: "rain", stepsLeft: 8 };
+  const rainFx = getWeatherEffects({ mode: "overworld" });
+  assert.equal(rainFx.lightningDmgDelta, 2);
+  assert.equal(rainFx.fireDmgDelta, -1);
+  assert.equal(rainFx.lavaRounds, 1);
+  assert.equal(rainFx.bowAtkDelta, -1);
+  assert.equal(rainFx.campRestPenalty, 1);
+  assert.ok(rainFx.offroadTrudgeMs > 0);
+  assert.equal(rainFx.escapeRollDelta, 1);
+
+  store.character.slots.backpack[0] = "Watchman's Cloak [+1 CON]";
+  assert.equal(hasWeatherProtection(store.character), true);
+  const rainProt = getWeatherEffects({ mode: "overworld" });
+  assert.equal(rainProt.campRestPenalty, 0);
+  assert.equal(rainProt.offroadTrudgeMs, 0);
+  store.character.slots.backpack[0] = "";
+
+  store.character.ward = { name: "Bearskin Wrap", soak: 2, hits: 3 };
+  assert.equal(hasWeatherProtection(store.character), true);
+  store.character.ward = null;
+
+  // Snow effects
+  store.atlasState.weather = { kind: "snow", stepsLeft: 8 };
+  const snowFx = getWeatherEffects({ mode: "overworld" });
+  assert.equal(snowFx.snowballBonusDmg, 2);
+  assert.equal(snowFx.iceSheetDmgDelta, 1);
+  assert.equal(snowFx.fireVsFrozenBonus, 1);
+  assert.equal(snowFx.escapeRollDelta, -1);
+  assert.ok(snowFx.offroadTrudgeMs > 0);
+
+  // Fog effects (overworld + open-air ruins vs sheltered caves)
+  store.atlasState.weather = { kind: "fog", stepsLeft: 8 };
+  const fogOw = getWeatherEffects({ mode: "overworld" });
+  assert.equal(fogOw.overworldRevealRadius, 1);
+  assert.equal(fogOw.roamingAggroRadius, 0);
+  assert.equal(fogOw.campAmbushDelta, -0.10);
+  assert.equal(fogOw.spellMaxRange, 4);
+  assert.equal(fogOw.rangedRangeDelta, -1);
+  assert.equal(fogOw.fogLongShotAtkDelta, -1);
+  assert.equal(fogOw.escapeRollDelta, 2);
+
+  const fogRuin = getWeatherEffects({ mode: "explore", submapTemplate: "ruin" });
+  assert.equal(fogRuin.submapVisionDelta, -2);
+  assert.equal(fogRuin.ruinAggroRadius, 2);
+
+  const fogCave = getWeatherEffects({ mode: "explore", submapTemplate: "dungeon" });
+  assert.equal(fogCave.sheltered, true);
+  assert.equal(fogCave.ruinAggroRadius, 3);
+  assert.equal(fogCave.spellMaxRange, 5);
+  assert.equal(fogCave.escapeRollDelta, 0);
+
+  // Reset weather to clear
+  store.atlasState.weather = { kind: "clear", stepsLeft: 14 };
 });

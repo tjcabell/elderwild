@@ -1,7 +1,30 @@
 export const STORAGE_KEY = "elderwild_save_v1";
 export const VOICE_KEY = "elderwild_voice_enabled_v1";
 export const SETTINGS_KEY = "elderwild_settings_v1";
-export const DEFAULT_SETTINGS = { textScale: 1.0, moveScheme: "qea" };
+export const GUIDE_SEEN_KEY = "elderwild_guide_seen_v1";
+export const DEFAULT_GUIDE_TOPICS = {
+  tips: true,
+  lore: true,
+  story: true,
+  rumors: true,
+  alerts: true
+};
+const VALID_GUIDE_FREQS = ["off", "badge", "rare", "occasional"];
+export const DEFAULT_SETTINGS = {
+  textScale: 1.0,
+  moveScheme: "qea",
+  guideFrequency: "rare",
+  guideTopics: { ...DEFAULT_GUIDE_TOPICS }
+};
+
+function _normalizeGuideTopics(raw) {
+  const src = raw && typeof raw === "object" ? raw : {};
+  const out = {};
+  for (const k of Object.keys(DEFAULT_GUIDE_TOPICS)) {
+    out[k] = typeof src[k] === "boolean" ? src[k] : DEFAULT_GUIDE_TOPICS[k];
+  }
+  return out;
+}
 
 function _normalizeSettings(raw) {
   const obj = raw && typeof raw === "object" ? raw : {};
@@ -10,7 +33,11 @@ function _normalizeSettings(raw) {
     ? Math.max(0.85, Math.min(1.35, Math.round(scaleRaw * 100) / 100))
     : DEFAULT_SETTINGS.textScale;
   const moveScheme = obj.moveScheme === "wasd" ? "wasd" : "qea";
-  return { textScale, moveScheme };
+  const guideFrequency = VALID_GUIDE_FREQS.includes(obj.guideFrequency)
+    ? obj.guideFrequency
+    : DEFAULT_SETTINGS.guideFrequency;
+  const guideTopics = _normalizeGuideTopics(obj.guideTopics);
+  return { textScale, moveScheme, guideFrequency, guideTopics };
 }
 
 let _settingsCache = null;
@@ -19,29 +46,33 @@ export function loadSettings() {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
     if (!raw) {
-      _settingsCache = { ...DEFAULT_SETTINGS };
-      return { ..._settingsCache };
+      _settingsCache = _normalizeSettings(DEFAULT_SETTINGS);
+      return { ..._settingsCache, guideTopics: { ..._settingsCache.guideTopics } };
     }
     _settingsCache = _normalizeSettings(JSON.parse(raw));
   } catch (_) {
-    _settingsCache = { ...DEFAULT_SETTINGS };
+    _settingsCache = _normalizeSettings(DEFAULT_SETTINGS);
   }
-  return { ..._settingsCache };
+  return { ..._settingsCache, guideTopics: { ..._settingsCache.guideTopics } };
 }
 
 export function getSettings() {
   if (!_settingsCache) return loadSettings();
-  return { ..._settingsCache };
+  return { ..._settingsCache, guideTopics: { ..._settingsCache.guideTopics } };
 }
 
 export function saveSettings(partial = {}) {
   const cur = getSettings();
-  const next = _normalizeSettings({ ...cur, ...(partial && typeof partial === "object" ? partial : {}) });
+  const incoming = partial && typeof partial === "object" ? partial : {};
+  const mergedTopics = incoming.guideTopics && typeof incoming.guideTopics === "object"
+    ? { ...cur.guideTopics, ...incoming.guideTopics }
+    : cur.guideTopics;
+  const next = _normalizeSettings({ ...cur, ...incoming, guideTopics: mergedTopics });
   _settingsCache = next;
   try {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(next));
   } catch (_) {}
-  return { ...next };
+  return { ...next, guideTopics: { ...next.guideTopics } };
 }
 
 export function resolveMovementKey(rawKey, scheme = "qea", altState = null, canUseKey = null) {
@@ -219,6 +250,7 @@ export function defaultAtlas() {
 
 export const store = {
   character: null,
+  homeBase: null,
   atlasState: defaultAtlas(),
   crisisState: defaultCrisisState(),
   leads: [{ id: "lead_intro", text: "Heed the wounded Elven outrider's warning at the river ford", kind: "rumor", status: "active", tracked: false }],
@@ -425,6 +457,7 @@ export function saveState() {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify({
       character: store.character,
+      homeBase: store.homeBase || null,
       atlasState: store.atlasState,
       crisisState: store.crisisState,
       chapterGate: store.chapterGate || null,
@@ -451,7 +484,22 @@ export function loadState() {
     const parsed = JSON.parse(raw);
     if (!parsed.character) return false;
     store.character = normalizeCharacter(parsed.character);
+    store.homeBase = parsed.homeBase && typeof parsed.homeBase === "object" ? parsed.homeBase : null;
     store.atlasState = parsed.atlasState && parsed.atlasState.nodes ? parsed.atlasState : defaultAtlas();
+    if (store.homeBase && !store.homeBase.packed && typeof store.homeBase.q === "number" && typeof store.homeBase.r === "number") {
+      const hb = store.homeBase;
+      store.atlasState.nodes["home_base"] = {
+        id: "home_base",
+        name: hb.name || "Home Settlement",
+        kind: "home_base",
+        tier: Math.max(1, Math.min(3, Number(hb.tier) || 1)),
+        status: "visited",
+        q: hb.q,
+        r: hb.r
+      };
+    } else if (store.atlasState?.nodes?.home_base) {
+      delete store.atlasState.nodes.home_base;
+    }
     store.crisisState = parsed.crisisState && parsed.crisisState.local ? parsed.crisisState : defaultCrisisState();
     if (parsed.chapterGate) store.chapterGate = parsed.chapterGate;
     store.leads = normalizeLeads(Array.isArray(parsed.leads) ? parsed.leads : []);
@@ -497,6 +545,7 @@ export function createCharacter(name, race, cls, rolledStats) {
     companions: [],
     transport: { mode: "foot", hasBoat: false, hasHorse: false, parkedHorse: null, parkedBoat: null, mountOnExit: false }
   });
+  store.homeBase = null;
   store.atlasState = defaultAtlas();
   store.crisisState = defaultCrisisState();
   store.leads = [{ id: "lead_intro", text: "Heed the wounded Elven outrider's warning at the river ford", kind: "rumor", status: "active", tracked: false }];
@@ -514,12 +563,15 @@ export function createCharacter(name, race, cls, rolledStats) {
   store.recapCursor = 0;
   store.encounterLocked = false;
   store.activeVenue = null;
+  try { localStorage.removeItem(GUIDE_SEEN_KEY); } catch (_) {}
   saveState();
 }
 
 export function wipeSave() {
   localStorage.removeItem(STORAGE_KEY);
+  try { localStorage.removeItem(GUIDE_SEEN_KEY); } catch (_) {}
   store.character = null;
+  store.homeBase = null;
   store.atlasState = defaultAtlas();
   store.crisisState = defaultCrisisState();
   store.history = [];

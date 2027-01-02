@@ -1,5 +1,6 @@
 import { upgradeLegacyQuestLead } from "./economy.js";
 import { store, saveState, recordChapterChecklistProgress } from "./state.js";
+import { getWeatherEffects } from "./weather.js";
 
 export const OVERWORLD_R = 46;
 export const WORLD_WIDTH = 192;
@@ -26,45 +27,46 @@ export const DETAIL_R = 36;
 export const DET_W = Math.sqrt(3) * DETAIL_R;
 
 export const BIOME_STYLE = {
-  forest: { name: "Forest",     fill: "#c5bc9b", stroke: "#8c7b5b", tpl: "wilderness" },
-  mtn:        { name: "Highlands",    fill: "#cabda4", stroke: "#8a795d", tpl: "wilderness" },
-  crag:       { name: "Impassable Crags", fill: "#8f8578", stroke: "#4a433b", tpl: "wilderness", impassable: true },
-  arctic_mtn: { name: "Arctic Peaks", fill: "#b8cad8", stroke: "#5c758a", tpl: "wilderness", impassable: true },
-  taiga:      { name: "Boreal Taiga", fill: "#9db09e", stroke: "#4d6658", tpl: "wilderness" },
-  tundra:     { name: "Frost Tundra", fill: "#c6d1d4", stroke: "#6b7e87", tpl: "wilderness" },
-  badlands:   { name: "Ash Badlands", fill: "#b9927b", stroke: "#6e4736", tpl: "wilderness" },
-  moor:   { name: "Moorland",   fill: "#cfc3a6", stroke: "#918061", tpl: "wilderness" },
-  meadow: { name: "Meadow",     fill: "#dfd3b4", stroke: "#a08e6d", tpl: "wilderness" },
-  river:  { name: "Deep Water", fill: "#8ca4ab", stroke: "#59727a", tpl: "wilderness" },
-  lake:   { name: "Lake",       fill: "#7fa0ad", stroke: "#4c6d7a", tpl: "wilderness" },
-  sea:    { name: "Open Sea",   fill: "#5f8599", stroke: "#365669", tpl: "wilderness" },
-  ford:   { name: "River Ford", fill: "#a4b8bc", stroke: "#648088", tpl: "wilderness" },
-  ruin:   { name: "Ruins",      fill: "#c8b99f", stroke: "#7a684e", tpl: "dungeon" },
-  delve:  { name: "Dungeon",    fill: "#bfa992", stroke: "#6e5a44", tpl: "dungeon" },
-  town:   { name: "Settlement", fill: "#e6d7b0", stroke: "#8f6b29", tpl: "village" },
-  castle: { name: "Keep",       fill: "#d4c5a5", stroke: "#756347", tpl: "village" },
-  cave:   { name: "Cave",        fill: "#bfa992", stroke: "#6e5a44", accent: "#5c4a38" },
-  altar:  { name: "Altar",       fill: "#cbbba0", stroke: "#7a6258", accent: "#7c3aed" },
-  shrine: { name: "Shrine",      fill: "#cbbba0", stroke: "#7a6258", accent: "#7c3aed" },
-  tower:  { name: "Watchtower",  fill: "#d2c3a3", stroke: "#7c6745", accent: "#b45309" },
-  camp:   { name: "Camp",        fill: "#dac8a3", stroke: "#8c693e", accent: "#c2410c" },
-  dock:   { name: "Crossing",    fill: "#a4b8bc", stroke: "#59727a", accent: "#0369a1" },
-  grove:  { name: "Sacred Cairn",fill: "#c3be9c", stroke: "#737352", accent: "#15803d" },
+  forest:     { name: "Forest",           fill: "#5a7f49", stroke: "#36502b", tpl: "wilderness" },
+  mtn:        { name: "Highlands",        fill: "#8f8576", stroke: "#595146", tpl: "wilderness" },
+  crag:       { name: "Impassable Crags", fill: "#5b5550", stroke: "#2e2a27", tpl: "wilderness", impassable: true },
+  arctic_mtn: { name: "Arctic Peaks",     fill: "#bad2e3", stroke: "#6586a0", tpl: "wilderness", impassable: true },
+  taiga:      { name: "Boreal Taiga",     fill: "#3f6556", stroke: "#233f35", tpl: "wilderness" },
+  tundra:     { name: "Frost Tundra",     fill: "#a6bab8", stroke: "#677c7e", tpl: "wilderness" },
+  badlands:   { name: "Ash Badlands",     fill: "#b36f4e", stroke: "#703f29", tpl: "wilderness" },
+  moor:       { name: "Moorland",         fill: "#697954", stroke: "#455236", tpl: "wilderness" },
+  meadow:     { name: "Meadow",           fill: "#97b364", stroke: "#617a3b", tpl: "wilderness" },
+  river:      { name: "Deep Water",       fill: "#3a7896", stroke: "#214b62", tpl: "wilderness" },
+  lake:       { name: "Lake",             fill: "#306c8e", stroke: "#1b445d", tpl: "wilderness" },
+  sea:        { name: "Open Sea",         fill: "#214e72", stroke: "#12304a", tpl: "wilderness" },
+  ford:       { name: "River Ford",       fill: "#669ba8", stroke: "#3c6c78", tpl: "wilderness" },
+  ruin:       { name: "Ruins",            fill: "#928775", stroke: "#5a5042", tpl: "dungeon" },
+  delve:      { name: "Dungeon",          fill: "#7f7366", stroke: "#4c4339", tpl: "dungeon" },
+  town:       { name: "Settlement",       fill: "#ccb889", stroke: "#876931", tpl: "village" },
+  castle:     { name: "Keep",             fill: "#a59d8f", stroke: "#5b5449", tpl: "village" },
+  cave:       { name: "Cave",             fill: "#7d7265", stroke: "#4b4238", accent: "#5c4a38" },
+  altar:      { name: "Altar",            fill: "#9b8c9d", stroke: "#5c4c61", accent: "#7c3aed" },
+  shrine:     { name: "Shrine",           fill: "#9b8c9d", stroke: "#5c4c61", accent: "#7c3aed" },
+  tower:      { name: "Watchtower",       fill: "#b0a285", stroke: "#6c5d41", accent: "#b45309" },
+  camp:       { name: "Camp",             fill: "#a9946b", stroke: "#6d5833", accent: "#c2410c" },
+  dock:       { name: "Crossing",         fill: "#669ba8", stroke: "#3c6c78", accent: "#0369a1" },
+  grove:      { name: "Sacred Cairn",     fill: "#6b935b", stroke: "#3b5d31", accent: "#15803d" },
+  home_base:  { name: "Home Settlement",  fill: "#749c60", stroke: "#2e6b47", tpl: "homebase", accent: "#10b981" },
 };
 
 export const DETAIL_TERRAIN = {
-  neutral:  { fill: "#1b1c22", stroke: "#32343e" },
-  cover:    { fill: "#2e241b", stroke: "#69513a" },
-  high:     { fill: "#1a2d21", stroke: "#3b6b4c" },
-  blocking: { fill: "#2a2c34", stroke: "#3f414b" },
-  border:     { fill: "#121318", stroke: "#23252e" },
-  grass:      { fill: "#1e3322", stroke: "#2b4730" },
-  road:       { fill: "#4a3f31", stroke: "#635542" },
-  plaza:      { fill: "#3e3c3a", stroke: "#57534e" },
-  roof:       { fill: "#5c3424", stroke: "#3b1f14" },
-  palisade:   { fill: "#3d2b1f", stroke: "#261a12" },
-  fence:      { fill: "#1e3322", stroke: "#785a3c" },
-  water_well: { fill: "#3e3c3a", stroke: "#78716c" }
+  neutral:    { fill: "#23262e", stroke: "#393e4a" },
+  cover:      { fill: "#2d3b2b", stroke: "#56744f" },
+  high:       { fill: "#2d4332", stroke: "#588b61" },
+  blocking:   { fill: "#30343e", stroke: "#4a505e" },
+  border:     { fill: "#16181f", stroke: "#292d38" },
+  grass:      { fill: "#2d4a2d", stroke: "#426c40" },
+  road:       { fill: "#6a5943", stroke: "#8a7558" },
+  plaza:      { fill: "#56514b", stroke: "#756e65" },
+  roof:       { fill: "#7c422c", stroke: "#4a2417" },
+  palisade:   { fill: "#513926", stroke: "#312115" },
+  fence:      { fill: "#2d4a2d", stroke: "#9c754d" },
+  water_well: { fill: "#465864", stroke: "#7a95a6" }
 };
 
 export const viewState = {
@@ -578,74 +580,241 @@ export function updateCameraTarget(snap = false) {
   }
 }
 
-// --- Ultima-style procedural tile patterns ---
+// --- Painterly 96x96 procedural biome tile patterns ---
 const patternCache = {};
+function _biomeRng(key) {
+  let seed = 2166136261 >>> 0;
+  for (let i = 0; i < key.length; i++) {
+    seed ^= key.charCodeAt(i);
+    seed = Math.imul(seed, 16777619) >>> 0;
+  }
+  return () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+}
+
 export function getBiomeFill(ctx, kind) {
   const k = BIOME_STYLE[kind] ? kind : "forest";
   if (patternCache[k]) return patternCache[k];
+  if (typeof document === "undefined" || !ctx || typeof ctx.createPattern !== "function") {
+    return BIOME_STYLE[k].fill;
+  }
+  const S = 96;
   const off = document.createElement("canvas");
-  off.width = 48; off.height = 48;
+  off.width = S; off.height = S;
   const c = off.getContext("2d");
+  if (!c) return BIOME_STYLE[k].fill;
+  const rnd = _biomeRng(k);
+
   c.fillStyle = BIOME_STYLE[k].fill;
-  c.fillRect(0, 0, 48, 48);
+  c.fillRect(0, 0, S, S);
 
-  // Subtle parchment grain speckles
-  c.fillStyle = "rgba(92, 64, 34, 0.06)";
-  c.fillRect(4, 7, 2, 2); c.fillRect(21, 15, 2, 1); c.fillRect(38, 6, 1, 2);
-  c.fillRect(12, 33, 2, 1); c.fillRect(31, 40, 2, 2); c.fillRect(43, 27, 1, 2);
+  // Soft painterly mottling (wrapped softly with sunlit + shaded ellipses)
+  const isWater = k === "river" || k === "lake" || k === "sea" || k === "ford" || k === "dock";
+  for (let i = 0; i < 20; i++) {
+    const mx = rnd() * S, my = rnd() * S;
+    const rx = 8 + rnd() * 14, ry = 5 + rnd() * 10;
+    c.fillStyle = i % 2 === 0
+      ? (isWater ? "rgba(180, 232, 255, 0.08)" : "rgba(255, 248, 214, 0.09)")
+      : (isWater ? "rgba(10, 32, 52, 0.14)" : "rgba(28, 24, 18, 0.10)");
+    c.beginPath();
+    c.ellipse(mx, my, rx, ry, rnd() * Math.PI, 0, Math.PI * 2);
+    c.fill();
+  }
 
-  c.strokeStyle = "rgba(74, 52, 28, 0.24)";
-  c.lineWidth = 1.15;
-  if (k === "forest") {
-    // Classic cartography tree canopies
-    for (const [tx, ty] of [[12, 16], [34, 14], [22, 36]]) {
+  // Fine organic mineral/soil grain
+  for (let i = 0; i < 65; i++) {
+    c.fillStyle = rnd() > 0.5 ? "rgba(255, 250, 230, 0.06)" : "rgba(20, 18, 14, 0.08)";
+    c.fillRect(rnd() * S, rnd() * S, 1.5 + rnd() * 1.5, 1.5 + rnd() * 1.5);
+  }
+
+  c.lineCap = "round";
+  c.lineJoin = "round";
+
+  if (k === "forest" || k === "grove") {
+    // Layered woodland canopies with soft shadows & sunlit leaf clusters
+    const trees = [[16, 20], [50, 16], [80, 28], [28, 52], [66, 56], [14, 80], [48, 82], [82, 78]];
+    for (const [tx, ty] of trees) {
+      c.fillStyle = "rgba(20, 32, 16, 0.30)";
+      c.beginPath(); c.ellipse(tx + 2, ty + 6, 9, 4.5, 0, 0, Math.PI * 2); c.fill();
+      c.strokeStyle = "#3a291a"; c.lineWidth = 2;
+      c.beginPath(); c.moveTo(tx, ty + 1); c.lineTo(tx, ty + 6); c.stroke();
+      c.fillStyle = "#37592f";
+      c.beginPath(); c.arc(tx, ty, 7.5, 0, Math.PI * 2); c.fill();
+      c.fillStyle = "#4c743f";
+      c.beginPath(); c.arc(tx - 1.5, ty - 1.5, 5.8, 0, Math.PI * 2); c.fill();
+      c.fillStyle = "#739a58";
+      c.beginPath(); c.arc(tx - 2.6, ty - 2.6, 2.8, 0, Math.PI * 2); c.fill();
+    }
+  } else if (k === "taiga") {
+    // Crisp tiered northern spruce conifers + frost flecks
+    const pines = [[16, 22], [48, 18], [78, 26], [30, 56], [66, 54], [18, 82], [52, 84], [82, 80]];
+    for (const [px, py] of pines) {
+      c.fillStyle = "rgba(14, 26, 24, 0.30)";
+      c.beginPath(); c.ellipse(px + 2, py + 7, 7, 3, 0, 0, Math.PI * 2); c.fill();
+      for (const [offY, halfW, col] of [[5, 7.5, "#213e33"], [0, 6.2, "#315848"], [-5, 4.5, "#4f7c67"]]) {
+        c.fillStyle = col;
+        c.beginPath();
+        c.moveTo(px - halfW, py + offY);
+        c.lineTo(px, py + offY - 8);
+        c.lineTo(px + halfW, py + offY);
+        c.closePath();
+        c.fill();
+      }
+      c.fillStyle = "rgba(226, 240, 248, 0.45)";
+      c.beginPath(); c.arc(px - 1, py - 10, 1.5, 0, Math.PI * 2); c.fill();
+    }
+  } else if (k === "meadow" || k === "home_base") {
+    // Sunlit rolling grass tufts + delicate wildflowers
+    c.strokeStyle = "rgba(62, 92, 34, 0.42)";
+    c.lineWidth = 1.25;
+    for (let i = 0; i < 16; i++) {
+      const gx = 8 + rnd() * (S - 16), gy = 10 + rnd() * (S - 16);
       c.beginPath();
-      c.arc(tx, ty, 5.5, Math.PI, 0);
-      c.moveTo(tx, ty); c.lineTo(tx, ty + 5);
+      c.moveTo(gx, gy); c.lineTo(gx - 3, gy - 5);
+      c.moveTo(gx, gy); c.lineTo(gx + 0.5, gy - 6.5);
+      c.moveTo(gx, gy); c.lineTo(gx + 3.5, gy - 4.5);
+      c.stroke();
+    }
+    for (let i = 0; i < 10; i++) {
+      c.fillStyle = i % 2 === 0 ? "rgba(240, 220, 122, 0.72)" : "rgba(244, 249, 220, 0.68)";
+      c.beginPath(); c.arc(rnd() * S, rnd() * S, 1.4, 0, Math.PI * 2); c.fill();
+    }
+  } else if (k === "moor") {
+    // Dark bog pools, moss hummocks, and marsh reed clusters
+    for (const [bx, by, rx, ry] of [[24, 26, 13, 6], [68, 66, 15, 7], [28, 76, 10, 5]]) {
+      c.fillStyle = "rgba(32, 58, 56, 0.44)";
+      c.beginPath(); c.ellipse(bx, by, rx, ry, 0.15, 0, Math.PI * 2); c.fill();
+      c.strokeStyle = "rgba(130, 168, 152, 0.25)"; c.lineWidth = 1;
+      c.beginPath(); c.ellipse(bx, by, rx * 0.65, ry * 0.5, 0.15, 0, Math.PI * 2); c.stroke();
+    }
+    c.strokeStyle = "rgba(48, 62, 34, 0.55)"; c.lineWidth = 1.2;
+    for (const [rx, ry] of [[14, 28], [36, 22], [58, 68], [80, 62], [62, 24], [18, 56]]) {
+      c.beginPath();
+      c.moveTo(rx, ry); c.lineTo(rx - 2, ry - 7);
+      c.moveTo(rx + 3, ry); c.lineTo(rx + 4, ry - 6);
       c.stroke();
     }
   } else if (k === "mtn") {
-    // Classic ink mountain chevrons
-    c.beginPath();
-    for (const [mx, my] of [[12, 20], [34, 18], [24, 40]]) {
-      c.moveTo(mx - 8, my); c.lineTo(mx, my - 10); c.lineTo(mx + 8, my);
-      c.moveTo(mx, my - 10); c.lineTo(mx + 2, my - 2);
+    // Faceted granite mountain ridges with sunlit NW & shaded SE slopes
+    for (const [mx, my, w, h] of [[20, 30, 14, 15], [64, 28, 15, 16], [42, 64, 17, 18], [78, 76, 12, 13]]) {
+      c.fillStyle = "rgba(244, 236, 218, 0.36)";
+      c.beginPath(); c.moveTo(mx - w, my); c.lineTo(mx, my - h); c.lineTo(mx + 2, my); c.closePath(); c.fill();
+      c.fillStyle = "rgba(38, 32, 26, 0.38)";
+      c.beginPath(); c.moveTo(mx, my - h); c.lineTo(mx + w, my); c.lineTo(mx + 2, my); c.closePath(); c.fill();
+      c.strokeStyle = "rgba(44, 38, 30, 0.52)"; c.lineWidth = 1.2;
+      c.beginPath(); c.moveTo(mx - w, my); c.lineTo(mx, my - h); c.lineTo(mx + w, my); c.stroke();
     }
-    c.stroke();
   } else if (k === "crag") {
-    // Sheer dark impassable crag spires
-    c.fillStyle = "rgba(42, 36, 32, 0.28)";
-    c.strokeStyle = "rgba(32, 27, 23, 0.52)";
-    c.lineWidth = 1.35;
-    for (const [mx, my] of [[13, 22], [35, 20], [24, 42]]) {
+    // Jagged dark basalt spires with snow-dusted high ridges
+    for (const [mx, my, w, h] of [[22, 34, 13, 21], [66, 32, 14, 22], [44, 72, 15, 23], [80, 82, 11, 16]]) {
+      c.fillStyle = "rgba(20, 18, 16, 0.42)";
+      c.beginPath(); c.moveTo(mx - w, my); c.lineTo(mx - 1, my - h); c.lineTo(mx + w, my); c.closePath(); c.fill();
+      c.fillStyle = "rgba(218, 226, 236, 0.34)";
+      c.beginPath(); c.moveTo(mx - 5, my - h * 0.65); c.lineTo(mx - 1, my - h); c.lineTo(mx + 3, my - h * 0.68); c.closePath(); c.fill();
+      c.strokeStyle = "rgba(24, 20, 18, 0.68)"; c.lineWidth = 1.3;
+      c.beginPath(); c.moveTo(mx - w, my); c.lineTo(mx - 1, my - h); c.lineTo(mx + w, my); c.stroke();
+    }
+  } else if (k === "arctic_mtn") {
+    // Snow-capped glacial peaks + icy cerulean facets
+    for (const [mx, my, w, h] of [[22, 32, 15, 19], [66, 30, 16, 20], [44, 68, 17, 21]]) {
+      c.fillStyle = "rgba(245, 251, 255, 0.72)";
+      c.beginPath(); c.moveTo(mx - w, my); c.lineTo(mx, my - h); c.lineTo(mx + 1, my); c.closePath(); c.fill();
+      c.fillStyle = "rgba(64, 112, 148, 0.42)";
+      c.beginPath(); c.moveTo(mx, my - h); c.lineTo(mx + w, my); c.lineTo(mx + 1, my); c.closePath(); c.fill();
+      c.strokeStyle = "rgba(44, 78, 108, 0.45)"; c.lineWidth = 1.15;
+      c.beginPath(); c.moveTo(mx - w, my); c.lineTo(mx, my - h); c.lineTo(mx + w, my); c.stroke();
+    }
+  } else if (k === "tundra") {
+    // Windswept frost drifts + sage lichen patches
+    c.strokeStyle = "rgba(240, 248, 255, 0.36)"; c.lineWidth = 2.4;
+    for (let y = 14; y < S; y += 24) {
+      c.beginPath(); c.moveTo(4, y); c.quadraticCurveTo(S * 0.5, y - 5, S - 4, y + 2); c.stroke();
+    }
+    for (let i = 0; i < 8; i++) {
+      c.fillStyle = "rgba(130, 152, 134, 0.34)";
+      c.beginPath(); c.ellipse(rnd() * S, rnd() * S, 6, 3.2, rnd() * 2, 0, Math.PI * 2); c.fill();
+    }
+  } else if (k === "badlands") {
+    // Terracotta canyon strata & dry cracked earth
+    c.strokeStyle = "rgba(232, 174, 126, 0.28)"; c.lineWidth = 2.2;
+    for (let y = 12; y < S; y += 20) {
+      c.beginPath(); c.moveTo(0, y); c.quadraticCurveTo(32, y + 6, 64, y - 3); c.lineTo(S, y + 2); c.stroke();
+    }
+    c.strokeStyle = "rgba(74, 34, 20, 0.36)"; c.lineWidth = 1.1;
+    for (let i = 0; i < 7; i++) {
+      const cx = 12 + rnd() * (S - 24), cy = 12 + rnd() * (S - 24);
+      c.beginPath(); c.moveTo(cx, cy); c.lineTo(cx + 8, cy + 5); c.lineTo(cx + 4, cy + 12); c.stroke();
+    }
+  } else if (k === "sea") {
+    // Deep swells & sunlit wave glints
+    for (let y = 10; y < S; y += 18) {
+      c.strokeStyle = "rgba(10, 28, 48, 0.34)"; c.lineWidth = 2;
       c.beginPath();
-      c.moveTo(mx - 9, my); c.lineTo(mx - 1, my - 14); c.lineTo(mx + 9, my);
-      c.closePath();
-      c.fill();
+      c.moveTo(0, y + 2); c.quadraticCurveTo(24, y - 4, 48, y + 2); c.quadraticCurveTo(72, y + 8, 96, y + 2);
       c.stroke();
+      c.strokeStyle = "rgba(155, 218, 250, 0.24)"; c.lineWidth = 1.25;
       c.beginPath();
-      c.moveTo(mx - 1, my - 14); c.lineTo(mx + 3, my - 2);
+      c.moveTo(8, y - 1); c.quadraticCurveTo(24, y - 6, 40, y - 1);
+      c.moveTo(54, y + 4); c.quadraticCurveTo(72, y - 1, 88, y + 4);
       c.stroke();
     }
-  } else if (k === "river" || k === "ford") {
-    c.strokeStyle = k === "ford" ? "rgba(245, 240, 224, 0.42)" : "rgba(44, 68, 76, 0.26)";
-    for (let y = 10; y <= 42; y += 14) {
+  } else if (k === "lake") {
+    // Calm shimmering turquoise ripples
+    c.strokeStyle = "rgba(180, 234, 252, 0.26)"; c.lineWidth = 1.2;
+    for (let y = 14; y < S; y += 20) {
       c.beginPath();
-      c.moveTo(0, y); c.quadraticCurveTo(12, y - 4, 24, y); c.quadraticCurveTo(36, y + 4, 48, y);
+      c.moveTo(10, y); c.quadraticCurveTo(28, y - 3, 46, y);
+      c.moveTo(52, y + 8); c.quadraticCurveTo(70, y + 5, 88, y + 8);
       c.stroke();
     }
-  } else if (k === "moor") {
-    c.beginPath();
-    c.moveTo(6, 14); c.lineTo(20, 14); c.moveTo(10, 14); c.lineTo(8, 10); c.moveTo(14, 14); c.lineTo(15, 9);
-    c.moveTo(26, 34); c.lineTo(42, 34); c.moveTo(31, 34); c.lineTo(30, 30); c.moveTo(36, 34); c.lineTo(38, 29);
-    c.stroke();
+  } else if (k === "river") {
+    // Directional flowing water ribbons + faint foam threads
+    for (let y = 10; y < S; y += 16) {
+      c.strokeStyle = y % 32 === 10 ? "rgba(216, 244, 255, 0.28)" : "rgba(16, 48, 66, 0.26)";
+      c.lineWidth = 1.4;
+      c.beginPath();
+      c.moveTo(0, y); c.quadraticCurveTo(24, y - 5, 48, y); c.quadraticCurveTo(72, y + 5, 96, y);
+      c.stroke();
+    }
+  } else if (k === "ford" || k === "dock") {
+    // Smooth submerged river pebbles + bright riffles
+    for (let i = 0; i < 14; i++) {
+      c.fillStyle = i % 2 === 0 ? "rgba(196, 186, 158, 0.34)" : "rgba(96, 118, 120, 0.34)";
+      c.beginPath(); c.ellipse(rnd() * S, rnd() * S, 4 + rnd() * 3, 2.5 + rnd() * 1.5, rnd() * 3, 0, Math.PI * 2); c.fill();
+    }
+    c.strokeStyle = "rgba(235, 248, 252, 0.42)"; c.lineWidth = 1.3;
+    for (let y = 16; y < S; y += 24) {
+      c.beginPath(); c.moveTo(4, y); c.quadraticCurveTo(28, y - 4, 54, y); c.stroke();
+    }
+  } else if (k === "town" || k === "castle" || k === "tower") {
+    // Warm cobbled stone blocks with subtle mortar joints
+    const rowH = 16, colW = 24;
+    for (let y = 0; y < S; y += rowH) {
+      const offX = ((y / rowH) % 2) * 12;
+      for (let x = -12; x < S + 12; x += colW) {
+        c.fillStyle = rnd() > 0.5 ? "rgba(255, 248, 224, 0.08)" : "rgba(42, 34, 24, 0.09)";
+        c.fillRect(x + offX + 1, y + 1, colW - 2, rowH - 2);
+        c.strokeStyle = "rgba(56, 46, 32, 0.24)"; c.lineWidth = 1;
+        c.strokeRect(x + offX, y, colW, rowH);
+      }
+    }
   } else {
-    c.strokeStyle = "rgba(88, 66, 38, 0.16)";
-    c.beginPath();
-    c.moveTo(10, 16); c.lineTo(14, 12); c.moveTo(14, 16); c.lineTo(16, 11);
-    c.moveTo(30, 34); c.lineTo(33, 30); c.moveTo(34, 34); c.lineTo(36, 29);
-    c.stroke();
+    // Ruins / dungeon / cave / altar / shrine: weathered cracked flagstones + moss seams
+    for (let y = 0; y < S; y += 24) {
+      const offX = ((y / 24) % 2) * 16;
+      for (let x = -16; x < S + 16; x += 32) {
+        c.strokeStyle = "rgba(38, 32, 26, 0.28)"; c.lineWidth = 1.1;
+        c.strokeRect(x + offX, y, 32, 24);
+      }
+    }
+    for (let i = 0; i < 8; i++) {
+      c.fillStyle = "rgba(86, 118, 66, 0.22)";
+      c.beginPath(); c.ellipse(rnd() * S, rnd() * S, 4, 2.5, rnd() * 2, 0, Math.PI * 2); c.fill();
+    }
   }
+
   const pat = ctx.createPattern(off, "repeat");
   patternCache[k] = pat || BIOME_STYLE[k].fill;
   return patternCache[k];
@@ -1587,7 +1756,8 @@ export function revealDetailAroundPlayer() {
   viewState.visible = new Set();
   if (!viewState.fogEnabled) return;
   const isCave = viewState.submapTemplate === "dungeon";
-  const rad = isCave ? (viewState.delveLit ? 6 : 2) : (viewState.visionRadius || 5);
+  const wx = isCave ? null : getWeatherEffects(viewState);
+  const rad = isCave ? (viewState.delveLit ? 6 : 2) : Math.max(3, (viewState.visionRadius || 5) + (wx?.submapVisionDelta || 0));
   for (let y = 0; y < viewState.rows; y++) {
     for (let x = 0; x < viewState.cols; x++) {
       const target = { x, y };
@@ -2322,11 +2492,12 @@ export function tickOverworldRoamingEnemies(playerPos) {
     }
     const horseProtected = trModeNow === "horse" && (e.adjTurns || 0) < 2;
 
-    // 1. Check detection within 1 hex only (sea monsters only aggro players on water)
-    e.detectRange = 1;
-    if (!e.aggro && e.cooldown === 0 && dNow <= 1 && (!isAq || playerOnWater)) {
+    // 1. Check detection radius (Fog lowers roaming aggro to 0; sea monsters only aggro players on water)
+    const _owWx = getWeatherEffects({ mode: "overworld" });
+    e.detectRange = _owWx.roamingAggroRadius;
+    if (!e.aggro && e.cooldown === 0 && dNow <= _owWx.roamingAggroRadius && (!isAq || playerOnWater)) {
       e.aggro = true;
-      e.chaseLeft = e.maxChase || 5;
+      e.chaseLeft = Math.min(e.maxChase || 5, _owWx.roamingChaseCap);
       if (trModeNow === "horse" && !isAq) {
         e.horseHeadStart = 2;
         alerts.push(`⚠️ ${e.name} spotted you! Spur ahead — 2-move mounted head start!`);
@@ -2926,8 +3097,9 @@ export function stepUnderworldEnemies() {
     if (!poi || poi.kind !== "enemy") continue;
     const dNow = distDet(poi, player);
 
-    // 3-hex cave/ruin aggro radius; once aggroed, chases relentlessly with no leash reset
-    if (!poi.aggro && dNow <= 3) {
+    // 3-hex cave/ruin aggro radius (open-air Fog lowers ruins to 2 hexes; caves stay sheltered at 3)
+    const _subWx = getWeatherEffects(viewState);
+    if (!poi.aggro && dNow <= _subWx.ruinAggroRadius) {
       poi.aggro = true;
       alerts.push(`⚠️ ${poi.name} sensed you in the dark!`);
     }

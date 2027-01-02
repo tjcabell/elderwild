@@ -2,6 +2,8 @@
 // Elderwild Overworld 2.5D Projection, Weather, Snow Tracks & Map Renderer
 // ============================================================================
 import { store, saveState, getTrackedLead } from "./state.js";
+import { WEATHER_META, getOverworldWeatherState, getWeatherEffects, isShelteredFromWeather } from "./weather.js";
+export { getOverworldWeatherState };
 import { viewState, OVERWORLD_R, axialDist, owHexToPx, pxToOwHex, wrapQ, shortestDeltaQ, classifyWaterKind, getOverworldHexInfo, getBiomeFill, compassBearing, fmtMiles, getRoamingEnemyAt, getOverworldRoadEdges, ensureOverworldMountsAndBoats, isRoadHex, getWayStations } from "./world.js";
 import { combat } from "./combat.js";
 import { LANDMARK_META, classifyLandmarkCategory, drawLandmarkIcon, drawRoamingEnemyIcon, drawPlayerToken } from "./render-icons.js";
@@ -55,20 +57,26 @@ export function owHexElev(kind) {
     case "arctic_mtn": base = 11; break;
     case "castle":
     case "tower":      base = 6;  break;
+    case "badlands":   base = 5;  break;
     case "forest":
+    case "taiga":
     case "grove":      base = 4;  break;
     case "town":
+    case "home_base":
     case "ruin":
     case "delve":
     case "cave":
     case "altar":
     case "shrine":
     case "camp":       base = 3;  break;
+    case "tundra":     base = 2;  break;
     case "meadow":
     case "moor":       base = 1;  break;
     case "ford":
     case "dock":       base = -2; break;
+    case "lake":       base = -4; break;
     case "river":      base = -5; break;
+    case "sea":        base = -6; break;
     default:           base = 1;  break;
   }
   return m === "iso" ? Math.round(base * 1.45) : base;
@@ -76,18 +84,26 @@ export function owHexElev(kind) {
 export function owSkirtPalette(kind, revealed) {
   if (!revealed) return { left: "#1e160f", right: "#140e09" };
   switch (kind) {
-    case "crag":       return { left: "#575049", right: "#36302b" };
-    case "mtn":
-    case "arctic_mtn": return { left: "#7c6b53", right: "#574835" };
+    case "crag":       return { left: "#423d39", right: "#292522" };
+    case "arctic_mtn": return { left: "#7b9bb4", right: "#526f86" };
+    case "mtn":        return { left: "#696054", right: "#484138" };
+    case "badlands":   return { left: "#824d34", right: "#583220" };
+    case "tundra":     return { left: "#758888", right: "#516062" };
     case "forest":
-    case "grove":      return { left: "#736b4b", right: "#504a32" };
-    case "river":
+    case "grove":      return { left: "#405d33", right: "#2a4021" };
+    case "taiga":      return { left: "#2d4c40", right: "#1b322a" };
+    case "meadow":     return { left: "#6c8442", right: "#4c602c" };
+    case "moor":       return { left: "#4b573b", right: "#333c27" };
+    case "home_base":  return { left: "#497344", right: "#2f502d" };
+    case "sea":        return { left: "#163854", right: "#0d2336" };
+    case "lake":       return { left: "#204e68", right: "#143548" };
+    case "river":      return { left: "#275870", right: "#183a4c" };
     case "ford":
-    case "dock":       return { left: "#4d646c", right: "#35474e" };
+    case "dock":       return { left: "#427380", right: "#2c505b" };
     case "castle":
-    case "tower":
-    case "town":       return { left: "#8d7958", right: "#66563d" };
-    default:           return { left: "#8a7a5c", right: "#63563f" };
+    case "tower":      return { left: "#7b7467", right: "#544f46" };
+    case "town":       return { left: "#988459", right: "#6c5c3b" };
+    default:           return { left: "#6d6252", right: "#4d4438" };
   }
 }
 
@@ -332,16 +348,8 @@ export function drawOwGroundShadow(ctx, x, y, rx = 14, ry = 5.5, alpha = 0.36) {
 
 
 // ==============================================================================
-// OVERWORLD WEATHER (VISUAL-ONLY ATMOSPHERIC PASS)
+// OVERWORLD WEATHER (CONSEQUENTIAL ATMOSPHERIC PASS — CLEAR / FOG / RAIN / SNOW)
 // ==============================================================================
-const WEATHER_META = {
-  clear: { icon: "☀️", label: "Clear" },
-  fog:   { icon: "🌫️", label: "Fog" },
-  rain:  { icon: "🌧️", label: "Rain" },
-  snow:  { icon: "❄️", label: "Snow" },
-};
-const WEATHER_CYCLE = ["clear", "fog", "rain", "snow"];
-
 const __wxVis = {
   activeKind: "clear",
   alpha: 0,
@@ -355,17 +363,8 @@ const __wxVis = {
   initH: 0,
 };
 
-export function getOverworldWeatherState() {
-  if (!store.atlasState) return { kind: "clear", stepsLeft: 14, manual: false };
-  if (!store.atlasState.weather || !WEATHER_META[store.atlasState.weather.kind]) {
-    store.atlasState.weather = { kind: "clear", stepsLeft: 14, manual: false };
-  }
-  return store.atlasState.weather;
-}
-
 export function tickOverworldWeatherVisual(biomeKind = "meadow") {
   const wx = getOverworldWeatherState();
-  if (wx.manual) return;
   wx.stepsLeft = (Number(wx.stepsLeft) || 1) - 1;
   if (wx.stepsLeft > 0) return;
 
@@ -540,14 +539,15 @@ function ensureWeatherPools(w, h) {
   }));
 }
 
-export function syncWeatherPill() {
+export function syncWeatherPill(arenaContext = null) {
   if (typeof document === "undefined") return;
   let btn = document.getElementById("ew-weather-pill");
+  let pop = document.getElementById("ew-weather-popover");
   if (!btn) {
     btn = document.createElement("button");
     btn.id = "ew-weather-pill";
     btn.type = "button";
-    btn.title = "Overworld weather (visual only) — click to cycle Clear / Fog / Rain / Snow";
+    btn.title = "Active weather effects (read-only) — click for details";
     Object.assign(btn.style, {
       position: "fixed",
       right: "14px",
@@ -556,37 +556,102 @@ export function syncWeatherPill() {
       padding: "6px 11px",
       borderRadius: "999px",
       border: "1px solid rgba(250, 204, 21, 0.35)",
-      background: "rgba(15, 23, 42, 0.84)",
+      background: "rgba(15, 23, 42, 0.86)",
       color: "#f8fafc",
       font: "700 12px system-ui, -apple-system, sans-serif",
       letterSpacing: "0.02em",
       cursor: "pointer",
       backdropFilter: "blur(4px)",
       boxShadow: "0 4px 14px rgba(0,0,0,0.35)",
-      transition: "opacity 160ms ease, transform 120ms ease",
+      transition: "opacity 160ms ease, border-color 160ms ease",
+      alignItems: "center",
+      gap: "4px",
+    });
+    pop = document.createElement("div");
+    pop.id = "ew-weather-popover";
+    Object.assign(pop.style, {
+      position: "fixed",
+      right: "14px",
+      bottom: "94px",
+      zIndex: "885",
+      width: "min(310px, 88vw)",
+      padding: "10px 12px",
+      borderRadius: "10px",
+      border: "1px solid rgba(250, 204, 21, 0.38)",
+      background: "rgba(12, 16, 26, 0.96)",
+      color: "#f1f5f9",
+      font: "500 12.5px/1.42 system-ui, -apple-system, sans-serif",
+      boxShadow: "0 12px 28px rgba(0,0,0,0.6)",
+      display: "none",
+      pointerEvents: "auto",
     });
     btn.addEventListener("click", (ev) => {
       ev.stopPropagation();
-      const wx = getOverworldWeatherState();
-      const nextIdx = (WEATHER_CYCLE.indexOf(wx.kind) + 1) % WEATHER_CYCLE.length;
-      wx.kind = WEATHER_CYCLE[nextIdx];
-      wx.stepsLeft = 14;
-      wx.manual = wx.kind !== "clear";
-      if (typeof saveState === "function") saveState();
-      syncWeatherPill();
+      const curPop = document.getElementById("ew-weather-popover");
+      if (!curPop) return;
+      curPop.style.display = curPop.style.display === "none" ? "block" : "none";
     });
+    document.addEventListener("mousedown", (ev) => {
+      const curPop = document.getElementById("ew-weather-popover");
+      const curBtn = document.getElementById("ew-weather-pill");
+      if (curPop && curPop.style.display !== "none" && !curPop.contains(ev.target) && !curBtn?.contains(ev.target)) {
+        curPop.style.display = "none";
+      }
+    });
+    document.body.appendChild(pop);
     document.body.appendChild(btn);
   }
-  const onOverworld = typeof viewState !== "undefined" && viewState.mode === "overworld";
-  btn.style.display = onOverworld ? "inline-flex" : "none";
-  if (!onOverworld) return;
-  const wx = getOverworldWeatherState();
-  const meta = WEATHER_META[wx.kind] || WEATHER_META.clear;
-  btn.textContent = `${meta.icon} ${meta.label}`;
+
+  const stage = document.getElementById("game-stage");
+  const show = Boolean(store.character && stage && !stage.classList.contains("hidden"));
+  btn.style.display = show ? "inline-flex" : "none";
+  if (!show) {
+    if (pop) pop.style.display = "none";
+    return;
+  }
+
+  const fx = getWeatherEffects(viewState, arenaContext);
+  const meta = WEATHER_META[fx.kind] || WEATHER_META.clear;
+  btn.textContent = fx.sheltered
+    ? `${meta.icon} ${meta.label}`
+    : `${meta.icon} ${meta.label}${fx.badgeSuffix ? ` · ${fx.badgeSuffix}` : ""}`;
+  btn.style.borderColor = meta.accent;
+  btn.title = fx.summaryLines.join(" ");
+
+  if (pop) {
+    pop.style.borderColor = meta.accent;
+    const header = `${meta.icon} ${meta.label}`;
+    const sub = fx.sheltered
+      ? "Underground — sheltered from weather"
+      : (fx.weatherproof && (fx.kind === "rain" || fx.kind === "snow")
+          ? "Weatherproof protection active"
+          : "Read-only live conditions");
+    pop.innerHTML = "";
+    const top = document.createElement("div");
+    top.style.cssText = "display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:6px;";
+    const titleEl = document.createElement("strong");
+    titleEl.textContent = header;
+    titleEl.style.color = meta.accent;
+    const subEl = document.createElement("span");
+    subEl.textContent = sub;
+    subEl.style.cssText = "font-size:11px;color:#94a3b8;";
+    top.appendChild(titleEl);
+    top.appendChild(subEl);
+    pop.appendChild(top);
+    const list = document.createElement("ul");
+    list.style.cssText = "margin:0;padding-left:16px;display:flex;flex-direction:column;gap:4px;color:#e2e8f0;";
+    for (const line of fx.summaryLines) {
+      const li = document.createElement("li");
+      li.textContent = line;
+      list.appendChild(li);
+    }
+    pop.appendChild(list);
+  }
 }
 
-export function drawOverworldWeather(ctx, w, h) {
-  syncWeatherPill();
+export function drawOverworldWeather(ctx, w, h, arenaContext = null) {
+  syncWeatherPill(arenaContext);
+  if (isShelteredFromWeather(viewState, arenaContext)) return;
   const wx = getOverworldWeatherState();
   const now = performance.now();
   const dt = __wxVis.lastTs ? Math.min(0.05, Math.max(0.001, (now - __wxVis.lastTs) / 1000)) : 0.016;
@@ -829,8 +894,27 @@ export function drawOverworld(ctx, w, h, overlays = {}) {
       ctx.fill();
       ctx.restore();
 
+      // Subtle deterministic per-hex tonal variation breaks up repeated patches naturally
+      const hVar = (((wq * 73856093) ^ (r * 19349663)) >>> 0) % 100;
+      if (hVar < 26) {
+        ctx.fillStyle = "rgba(255, 248, 214, 0.065)";
+        ctx.fill();
+      } else if (hVar > 74) {
+        ctx.fillStyle = "rgba(14, 24, 32, 0.075)";
+        ctx.fill();
+      }
+
       const wKind = classifyWaterKind(info);
       const __snowA = (typeof getSnowCoverAlpha === "function") ? getSnowCoverAlpha() : 0;
+      // Gentle water shimmer on unfrozen lakes, rivers, and oceans
+      if (wKind !== "none" && __snowA < 0.6) {
+        const glint = Math.sin(performance.now() * 0.0018 + wq * 0.9 + r * 1.3);
+        if (glint > 0.55) {
+          const ga = ((glint - 0.55) * 0.24).toFixed(3);
+          ctx.fillStyle = `rgba(210, 242, 255, ${ga})`;
+          ctx.fill();
+        }
+      }
       if (__snowA > 0.01) {
         if (wKind === "none") {
           const isHighRock = info.kind === "crag" || info.kind === "mtn";
@@ -1167,10 +1251,10 @@ export function drawOverworld(ctx, w, h, overlays = {}) {
     ctx.restore();
   }
 
-  // Subtle parchment edge vignette
+  // Subtle atmospheric edge vignette (keeps greens and ocean blues crisp)
   const vig = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.36, w / 2, h / 2, Math.max(w, h) * 0.72);
   vig.addColorStop(0, "rgba(0,0,0,0)");
-  vig.addColorStop(1, "rgba(42, 28, 14, 0.34)");
+  vig.addColorStop(1, "rgba(16, 18, 24, 0.34)");
   ctx.fillStyle = vig;
   ctx.fillRect(0, 0, w, h);
 
@@ -1185,7 +1269,8 @@ export function drawOverworld(ctx, w, h, overlays = {}) {
     const nsx = __np25.x, nsy = __np25.y;
     if (nsx < -60 || nsx > w + 60 || nsy < -60 || nsy > h + 60) continue;
     drawOwGroundShadow(ctx, nsx, nsy + 14, 21, 7.5, 0.36);
-    drawLandmarkIcon(ctx, nsx, nsy, classifyLandmarkCategory(n));
+    const nTier = n.tier || (n.kind === "home_base" ? (store.homeBase?.tier || 1) : 1);
+    drawLandmarkIcon(ctx, nsx, nsy, classifyLandmarkCategory(n), nTier);
   }
 
   // Overworld wandering/chasing enemy tokens (hover-only labels)
@@ -1347,6 +1432,69 @@ export function drawOverworld(ctx, w, h, overlays = {}) {
           ctx.fillText(pillTxt, lx, ly);
           ctx.restore();
         }
+      }
+    }
+  }
+
+  // Persistent Compass Edge Pointer for Home Settlement (always pinned on compass)
+  const hb = store.homeBase;
+  if (hb && !hb.packed && typeof hb.q === "number" && typeof hb.r === "number") {
+    const alreadyTracked = Boolean(tracked && typeof tracked.targetQ === "number" && wrapQ(tracked.targetQ) === wrapQ(hb.q) && tracked.targetR === hb.r);
+    const hbDist = axialDist(pos, { q: hb.q, r: hb.r });
+    if (!alreadyTracked && hbDist > 0) {
+      const hbp = wrappedOwPx(hb.q, hb.r);
+      const hbElev = owHexElev(getOverworldHexInfo(wrapQ(hb.q), hb.r).kind);
+      const hbCurved = owCurvePt(w / 2 + (hbp.x - camX), h / 2 + (hbp.y - camY) - hbElev, w, h);
+      const hsx = hbCurved.x, hsy = hbCurved.y;
+      const padX = 88, padTop = 94, padBot = 46;
+      const onScreen = hsx >= padX && hsx <= w - padX && hsy >= padTop && hsy <= h - padBot;
+      if (!onScreen) {
+        const ang = Math.atan2(hsy - h / 2, hsx - w / 2);
+        const halfW = w / 2 - padX;
+        const halfH = h / 2 - ((padTop + padBot) / 2);
+        const cy = (padTop + (h - padBot)) / 2;
+        const cos = Math.cos(ang), sin = Math.sin(ang);
+        const scale = Math.min(
+          Math.abs(cos) > 0.001 ? halfW / Math.abs(cos) : 9999,
+          Math.abs(sin) > 0.001 ? halfH / Math.abs(sin) : 9999
+        );
+        const px = w / 2 + cos * scale;
+        const py = cy + sin * scale;
+        const color = "#34d399";
+
+        ctx.save();
+        ctx.translate(px, py);
+        ctx.rotate(ang);
+        ctx.fillStyle = color;
+        ctx.strokeStyle = "#062c22";
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(13, 0);
+        ctx.lineTo(-6, -7);
+        ctx.lineTo(-2.5, 0);
+        ctx.lineTo(-6, 7);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+
+        const brg = compassBearing(pos, { q: hb.q, r: hb.r });
+        const pillTxt = `🏠 ${(hb.name || "Home").slice(0, 18)} · ${fmtMiles(hbDist)} ${brg}`;
+        ctx.save();
+        ctx.font = "700 11px system-ui, sans-serif";
+        const pw = ctx.measureText(pillTxt).width + 14;
+        const lx = Math.max(pw / 2 + 12, Math.min(w - pw / 2 - 12, px - cos * 38));
+        const ly = Math.max(padTop - 8, Math.min(h - 22, py - sin * 26));
+        ctx.fillStyle = "rgba(6, 44, 34, 0.92)";
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.roundRect(lx - pw / 2, ly - 11, pw, 22, 6);
+        ctx.fill(); ctx.stroke();
+        ctx.fillStyle = "#d1fae5";
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillText(pillTxt, lx, ly);
+        ctx.restore();
       }
     }
   }
